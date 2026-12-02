@@ -16,9 +16,13 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import fr.ascol.database.DatabaseManager;
 
-import java.util.ArrayList;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Route(value = "machine", layout = MainLayout.class)
 public class MachineView extends VerticalLayout {
@@ -122,39 +126,95 @@ public class MachineView extends VerticalLayout {
         Button cancel = new Button(I18n.t("Annuler"), e -> dialog.close());
         Button save = new Button(I18n.t("Enregistrer"), e -> {
             try {
-                Object[] values = {
-                    type.getValue().trim(), hourlyCost.getValue().floatValue(),
-                    x.getValue().floatValue(), y.getValue().floatValue(),
-                    status.getValue().trim().toUpperCase(),
-                    equipment.getValue().get("id")
-                };
-                int machineId;
-                if (row == null) {
-                    machineId = DatabaseManager.updateAndGetGeneratedId(
-                        "INSERT INTO machine (type, hourly_cost, x, y, status, equipment_id) "
-                            + "VALUES (?, ?, ?, ?, ?, ?)", values);
-                } else {
-                    machineId = ((Number) row.get("id")).intValue();
-                    DatabaseManager.update(
-                        "UPDATE machine SET type=?, hourly_cost=?, x=?, y=?, status=?, equipment_id=? WHERE id=?",
-                        values[0], values[1], values[2], values[3], values[4], values[5], row.get("id"));
+                if (hourlyCost.getValue() == null || x.getValue() == null || y.getValue() == null
+                        || equipment.getValue() == null) {
+                    throw new IllegalArgumentException(I18n.t("Informations invalides"));
                 }
-                DatabaseManager.update("DELETE FROM machine_capability WHERE machine_id = ?", machineId);
-                for (Map<String, Object> capability : capabilities.getValue()) {
-                    DatabaseManager.update(
-                        "INSERT INTO machine_capability (machine_id, capability_id) VALUES (?, ?)",
-                        machineId, capability.get("id"));
-                }
+                saveMachine(row, type.getValue().trim(), hourlyCost.getValue(),
+                    x.getValue(), y.getValue(), status.getValue().trim().toUpperCase(),
+                    equipment.getValue().get("id"), capabilities.getValue());
                 dialog.close();
                 loadData();
-            } catch (RuntimeException ex) {
-                Notification.show(I18n.t("Données invalides"));
+            } catch (SQLException | RuntimeException ex) {
+                Notification.show(I18n.t("Impossible d'enregistrer la machine")
+                    + " : " + ex.getMessage());
             }
         });
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         dialog.add(new VerticalLayout(type, hourlyCost, x, y, status, equipment, capabilities,
             new HorizontalLayout(cancel, save)));
         dialog.open();
+    }
+
+    private void saveMachine(Map<String, Object> row, String type, double hourlyCost,
+                             double x, double y, String status, Object equipmentId,
+                             Set<Map<String, Object>> selectedCapabilities)
+            throws SQLException {
+        try (Connection connection = DatabaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int machineId;
+                if (row == null) {
+                    try (PreparedStatement insert = connection.prepareStatement("""
+                            INSERT INTO machine
+                                (type, hourly_cost, x, y, status, equipment_id)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """, PreparedStatement.RETURN_GENERATED_KEYS)) {
+                        insert.setString(1, type);
+                        insert.setDouble(2, hourlyCost);
+                        insert.setDouble(3, x);
+                        insert.setDouble(4, y);
+                        insert.setString(5, status);
+                        insert.setObject(6, equipmentId);
+                        insert.executeUpdate();
+                        try (ResultSet keys = insert.getGeneratedKeys()) {
+                            if (!keys.next()) {
+                                throw new SQLException("No machine id was generated");
+                            }
+                            machineId = keys.getInt(1);
+                        }
+                    }
+                } else {
+                    machineId = ((Number) row.get("id")).intValue();
+                    try (PreparedStatement update = connection.prepareStatement("""
+                            UPDATE machine
+                            SET type = ?, hourly_cost = ?, x = ?, y = ?, status = ?, equipment_id = ?
+                            WHERE id = ?
+                            """)) {
+                        update.setString(1, type);
+                        update.setDouble(2, hourlyCost);
+                        update.setDouble(3, x);
+                        update.setDouble(4, y);
+                        update.setString(5, status);
+                        update.setObject(6, equipmentId);
+                        update.setInt(7, machineId);
+                        if (update.executeUpdate() != 1) {
+                            throw new IllegalStateException(I18n.t("Machine introuvable"));
+                        }
+                    }
+                }
+                try (PreparedStatement delete = connection.prepareStatement(
+                        "DELETE FROM machine_capability WHERE machine_id = ?")) {
+                    delete.setInt(1, machineId);
+                    delete.executeUpdate();
+                }
+                try (PreparedStatement insert = connection.prepareStatement("""
+                        INSERT INTO machine_capability (machine_id, capability_id)
+                        VALUES (?, ?)
+                        """)) {
+                    for (Map<String, Object> capability : selectedCapabilities) {
+                        insert.setInt(1, machineId);
+                        insert.setObject(2, capability.get("id"));
+                        insert.addBatch();
+                    }
+                    insert.executeBatch();
+                }
+                connection.commit();
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
     }
 
     private void delete(Map<String, Object> row) {

@@ -6,6 +6,10 @@ import org.mindrot.jbcrypt.BCrypt;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -47,17 +51,64 @@ public final class InvitationService {
     }
 
     public static void complete(String token, String name, String firstName, String password) {
-        Map<String, Object> invitation = findValid(token);
-        if (invitation == null) {
-            throw new IllegalArgumentException("Invitation invalide ou expirée");
+        try (Connection connection = DatabaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int invitationId;
+                String login;
+                String role;
+                int workshopId;
+                try (PreparedStatement select = connection.prepareStatement("""
+                        SELECT id, login, role, workshop_id
+                        FROM user_invitation
+                        WHERE token_hash = ? AND used_at IS NULL
+                          AND expires_at > CURRENT_TIMESTAMP
+                        FOR UPDATE
+                        """)) {
+                    select.setString(1, hash(token));
+                    try (ResultSet result = select.executeQuery()) {
+                        if (!result.next()) {
+                            throw new IllegalArgumentException("Invitation invalide ou expirée");
+                        }
+                        invitationId = result.getInt("id");
+                        login = result.getString("login");
+                        role = result.getString("role");
+                        workshopId = result.getInt("workshop_id");
+                    }
+                }
+                try (PreparedStatement insert = connection.prepareStatement("""
+                        INSERT INTO app_user
+                            (name, first_name, login, password_hash, role, workshop_id)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """)) {
+                    insert.setString(1, name);
+                    insert.setString(2, firstName);
+                    insert.setString(3, login);
+                    insert.setString(4, BCrypt.hashpw(password, BCrypt.gensalt()));
+                    insert.setString(5, role);
+                    insert.setInt(6, workshopId);
+                    insert.executeUpdate();
+                }
+                try (PreparedStatement update = connection.prepareStatement("""
+                        UPDATE user_invitation
+                        SET used_at = CURRENT_TIMESTAMP
+                        WHERE id = ? AND used_at IS NULL
+                        """)) {
+                    update.setInt(1, invitationId);
+                    if (update.executeUpdate() != 1) {
+                        throw new IllegalStateException(
+                            I18n.t("Cette invitation a déjà été utilisée"));
+                    }
+                }
+                connection.commit();
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                I18n.t("Impossible de finaliser l'inscription"), exception);
         }
-        DatabaseManager.update("""
-            INSERT INTO app_user (name, first_name, login, password_hash, role, workshop_id)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """, name, firstName, invitation.get("login"),
-            BCrypt.hashpw(password, BCrypt.gensalt()), invitation.get("role"), invitation.get("workshop_id"));
-        DatabaseManager.update("UPDATE user_invitation SET used_at = CURRENT_TIMESTAMP WHERE id = ?",
-            invitation.get("id"));
     }
 
     private static String hash(String token) {

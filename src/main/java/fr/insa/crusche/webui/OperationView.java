@@ -11,6 +11,8 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.router.BeforeEnterEvent;
+import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.Route;
 import fr.ascol.database.DatabaseManager;
 
@@ -18,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 @Route(value = "operations", layout = MainLayout.class)
-public class OperationView extends VerticalLayout {
+public class OperationView extends VerticalLayout implements BeforeEnterObserver {
 
     private final ComboBox<Map<String, Object>> routing = new ComboBox<>();
     private final Grid<Map<String, Object>> grid = new Grid<>();
@@ -59,6 +61,24 @@ public class OperationView extends VerticalLayout {
         if (!routing.getListDataView().getItems().toList().isEmpty()) {
             routing.setValue(routing.getListDataView().getItems().toList().get(0));
         }
+    }
+
+    @Override
+    public void beforeEnter(BeforeEnterEvent event) {
+        String routingId = event.getLocation().getQueryParameters().getParameters()
+            .getOrDefault("routing", List.of()).stream().findFirst().orElse(null);
+        if (routingId == null) {
+            return;
+        }
+        routing.getListDataView().getItems().filter(row ->
+            String.valueOf(row.get("id")).equals(routingId))
+            .findFirst().ifPresent(routing::setValue);
+    }
+
+    public void selectRouting(int routingId) {
+        routing.getListDataView().getItems()
+            .filter(row -> ((Number) row.get("id")).intValue() == routingId)
+            .findFirst().ifPresent(routing::setValue);
     }
 
     private void loadData() {
@@ -118,14 +138,15 @@ public class OperationView extends VerticalLayout {
         }
         Button save = new Button(I18n.t("Enregistrer"), event -> {
             try {
-                if (capability.getValue() == null || requiredProduct.getValue() == null
-                        || routing.getValue() == null) {
+                if (capability.getValue() == null || routing.getValue() == null
+                        || description.getValue().isBlank() || duration.getValue() == null
+                        || order.getValue() == null) {
                     throw new IllegalArgumentException();
                 }
                 Object[] values = {
                     reference.getValue().trim(), description.getValue().trim(),
                     duration.getValue(), capability.getValue().get("id"), order.getValue().intValue(),
-                    requiredProduct.getValue().get("id")
+                    requiredProduct.getValue() == null ? null : requiredProduct.getValue().get("id")
                 };
                 if (row == null) {
                     DatabaseManager.update("""

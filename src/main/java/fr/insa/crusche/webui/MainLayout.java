@@ -5,6 +5,7 @@ import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.flow.component.avatar.Avatar;
 import com.vaadin.flow.component.contextmenu.MenuItem;
 import com.vaadin.flow.component.html.H1;
+import com.vaadin.flow.component.html.Hr;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.menubar.MenuBar;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
@@ -14,175 +15,122 @@ import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.RouterLink;
 
+import java.util.Map;
+
 public class MainLayout extends AppLayout implements BeforeEnterObserver {
 
-    private HorizontalLayout headerLayout;
-    private VerticalLayout drawerLayout;
+    private final HorizontalLayout header = new HorizontalLayout();
+    private final VerticalLayout drawer = new VerticalLayout();
 
     public MainLayout() {
-        createHeader();
-        createDrawer();
+        header.setWidthFull();
+        header.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
+        header.getStyle().set("padding", "var(--lumo-space-s) var(--lumo-space-l)");
+        addToNavbar(header);
+
+        drawer.setPadding(true);
+        drawer.setSpacing(true);
+        drawer.setWidthFull();
+        addToDrawer(drawer);
+        updateChrome();
     }
 
     @Override
     public void beforeEnter(BeforeEnterEvent event) {
-        SessionService sessionService = SessionService.getInstance();
+        SessionService session = SessionService.getInstance();
         String path = event.getLocation().getPath();
-        if (sessionService.isLoggedIn() && !sessionService.canManageWorkshop()
+        if (session.isLoggedIn() && !session.canManageWorkshop()
                 && !path.equals("tache") && !path.equals("profil")) {
             event.forwardTo("tache");
             return;
         }
-        // Refresh header and drawer on each navigation to reflect current login state
-        updateHeader();
-        updateDrawer();
+        Map<String, String> legacyRoutes = Map.of(
+            "objectif-general", "production",
+            "decomposition", "production"
+        );
+        String replacement = legacyRoutes.get(path);
+        if (session.canManageWorkshop() && replacement != null) {
+            event.forwardTo(replacement);
+            return;
+        }
+        updateChrome();
     }
 
-    private void createHeader() {
-        headerLayout = new HorizontalLayout();
-        headerLayout.setWidthFull();
-        headerLayout.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
-        headerLayout.getStyle().set("padding", "var(--lumo-space-l) var(--lumo-space-xl)");
+    private void updateChrome() {
+        header.removeAll();
+        drawer.removeAll();
 
-        addToNavbar(headerLayout);
-        updateHeader();
-    }
-
-    private void updateHeader() {
-        headerLayout.removeAll();
-
-        SessionService sessionService = SessionService.getInstance();
-
-        H1 logo = new H1("Workshop Management - " + I18n.t("Atelier"));
-        logo.getStyle().set("font-size", "var(--lumo-font-size-large)");
-        logo.getStyle().set("margin", "0");
-
+        SessionService session = SessionService.getInstance();
         DrawerToggle toggle = new DrawerToggle();
+        H1 brand = new H1("Workshop");
+        brand.getStyle().set("font-size", "var(--lumo-font-size-l)");
+        brand.getStyle().set("margin", "0");
+        header.add(toggle, brand);
+        header.expand(brand);
 
-        // User menu
-        MenuBar userMenu = new MenuBar();
-        if (sessionService.isLoggedIn()) {
-            MenuItem userItem = userMenu.addItem("");
-            HorizontalLayout userLayout = new HorizontalLayout();
-            userLayout.setAlignItems(FlexComponent.Alignment.CENTER);
-            userLayout.setSpacing(true);
-
-            Avatar avatar = new Avatar(sessionService.getCurrentUserPrenom() + " " + sessionService.getCurrentUserNom());
-            avatar.setThemeName("xsmall");
-            Span name = new Span(sessionService.getCurrentUserPrenom() + " " + sessionService.getCurrentUserNom());
-            name.getStyle().set("font-weight", "500");
-
-            userLayout.add(avatar, name);
-            userItem.add(userLayout);
-            userItem.getSubMenu().addItem(I18n.t("Profil"), e -> getUI().ifPresent(ui -> ui.navigate("profil")));
-            userItem.getSubMenu().addItem("Déconnexion", e -> {
-                sessionService.logout();
+        MenuBar controls = new MenuBar();
+        MenuItem locale = controls.addItem(I18n.isFrench() ? "FR" : "EN");
+        locale.getSubMenu().addItem("Français", event -> changeLanguage("fr"));
+        locale.getSubMenu().addItem("English", event -> changeLanguage("en"));
+        if (session.isLoggedIn()) {
+            MenuItem account = controls.addItem("");
+            HorizontalLayout user = new HorizontalLayout(
+                new Avatar(session.getCurrentUserPrenom() + " " + session.getCurrentUserNom()),
+                new Span(session.getCurrentUserPrenom() + " " + session.getCurrentUserNom()));
+            user.setAlignItems(FlexComponent.Alignment.CENTER);
+            account.add(user);
+            account.getSubMenu().addItem(I18n.t("Mon profil"),
+                event -> getUI().ifPresent(ui -> ui.navigate("profil")));
+            account.getSubMenu().addItem(I18n.t("Déconnexion"), event -> {
+                session.logout();
                 getUI().ifPresent(ui -> ui.navigate("login"));
             });
         } else {
-            userMenu.addItem(I18n.t("Connexion"), e -> getUI().ifPresent(ui -> ui.navigate("login")));
+            controls.addItem(I18n.t("Connexion"),
+                event -> getUI().ifPresent(ui -> ui.navigate("login")));
         }
+        header.add(controls);
 
-        MenuBar languageMenu = new MenuBar();
-        MenuItem languageItem = languageMenu.addItem(I18n.isFrench() ? "FR" : "EN");
-        languageItem.getSubMenu().addItem("English", e -> changeLanguage("en"));
-        languageItem.getSubMenu().addItem("Français", e -> changeLanguage("fr"));
-
-        headerLayout.add(toggle, logo, userMenu, languageMenu);
-        headerLayout.expand(logo);
-    }
-
-    private void createDrawer() {
-        drawerLayout = new VerticalLayout();
-        drawerLayout.setPadding(true);
-        drawerLayout.setSpacing(true);
-        drawerLayout.setWidthFull();
-
-        addToDrawer(drawerLayout);
-        updateDrawer();
-    }
-
-    private void updateDrawer() {
-        drawerLayout.removeAll();
-
-        SessionService sessionService = SessionService.getInstance();
-
-        if (sessionService.isLoggedIn() && !sessionService.canManageWorkshop()) {
-            RouterLink taskLink = new RouterLink(I18n.t("Mes tâches"), fr.insa.crusche.webui.TaskView.class);
-            taskLink.getStyle().set("display", "block");
-            taskLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-            drawerLayout.add(taskLink);
+        if (!session.isLoggedIn()) {
+            return;
+        }
+        if (!session.canManageWorkshop()) {
+            addLink(I18n.t("Mon travail"), TaskView.class);
+            addLink(I18n.t("Mon profil"), ProfilView.class);
             return;
         }
 
-        // Navigation links - Workshop management system
-        RouterLink atelierLink = new RouterLink(I18n.t("Atelier"), fr.insa.crusche.webui.AtelierView.class);
-        atelierLink.getStyle().set("display", "block");
-        atelierLink.getStyle().set("color", "var(--lumo-primary-text-color)");
+        addSection(I18n.t("PILOTAGE"));
+        addLink(I18n.t("Accueil"), Principale.class);
+        addLink(I18n.t("Production"), GeneralGoalView.class);
 
-        RouterLink equipementLink = new RouterLink(I18n.t("Équipement"), fr.insa.crusche.webui.EquipementView.class);
-        equipementLink.getStyle().set("display", "block");
-        equipementLink.getStyle().set("color", "var(--lumo-primary-text-color)");
+        addSection(I18n.t("RESSOURCES"));
+        addLink(I18n.t("Produits"), ProduitView.class);
+        addLink(I18n.t("Stocks & approvisionnement"), StorageView.class);
+        addLink(I18n.t("Atelier"), AtelierView.class);
+        addLink(I18n.t("Équipe"), OperatorView.class);
 
-        RouterLink machineLink = new RouterLink(I18n.t("Machine"), fr.insa.crusche.webui.MachineView.class);
-        machineLink.getStyle().set("display", "block");
-        machineLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink capabilityLink = new RouterLink(I18n.t("Capacités"), fr.insa.crusche.webui.CapabilityView.class);
-        capabilityLink.getStyle().set("display", "block");
-        capabilityLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink produitLink = new RouterLink(I18n.t("Produit"), fr.insa.crusche.webui.ProduitView.class);
-        produitLink.getStyle().set("display", "block");
-        produitLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink storageLink = new RouterLink(I18n.t("Stockage"), fr.insa.crusche.webui.StorageView.class);
-        storageLink.getStyle().set("display", "block");
-        storageLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink mapLink = new RouterLink(I18n.t("Plan de l'atelier"),
-                fr.insa.crusche.webui.WorkshopMapView.class);
-        mapLink.getStyle().set("display", "block");
-        mapLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink routingLink = new RouterLink(I18n.t("Gamme"), fr.insa.crusche.webui.RoutingView.class);
-        routingLink.getStyle().set("display", "block");
-        routingLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink operationLink = new RouterLink(I18n.t("Étapes de fabrication"),
-                fr.insa.crusche.webui.OperationView.class);
-        operationLink.getStyle().set("display", "block");
-        operationLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink operatorLink = new RouterLink(I18n.t("Opérateurs"),
-                fr.insa.crusche.webui.OperatorView.class);
-        operatorLink.getStyle().set("display", "block");
-        operatorLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink generalGoalLink = new RouterLink(I18n.t("Objectif Général"), fr.insa.crusche.webui.GeneralGoalView.class);
-        generalGoalLink.getStyle().set("display", "block");
-        generalGoalLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink taskLink = new RouterLink(I18n.t("Tâche"), fr.insa.crusche.webui.TaskView.class);
-        taskLink.getStyle().set("display", "block");
-        taskLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        RouterLink decompositionLink = new RouterLink(I18n.t("Décomposition"),
-                fr.insa.crusche.webui.DecompositionView.class);
-        decompositionLink.getStyle().set("display", "block");
-        decompositionLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-
-        drawerLayout.add(atelierLink, equipementLink, machineLink, capabilityLink, produitLink, storageLink, mapLink,
-                routingLink, operationLink, operatorLink, generalGoalLink, decompositionLink, taskLink);
-
-        if (sessionService.isLoggedIn() && sessionService.isAdmin()) {
-            RouterLink adminLink = new RouterLink(I18n.t("Administration"), fr.insa.crusche.webui.AdminView.class);
-            adminLink.getStyle().set("display", "block");
-            adminLink.getStyle().set("color", "var(--lumo-primary-text-color)");
-            adminLink.getStyle().set("margin-top", "var(--lumo-space-l)");
-            drawerLayout.add(adminLink);
+        if (session.isAdmin()) {
+            drawer.add(new Hr());
+            addLink(I18n.t("Administration"), AdminView.class);
         }
+    }
 
+    private void addSection(String title) {
+        Span heading = new Span(title);
+        heading.getStyle().set("font-size", "var(--lumo-font-size-xs)");
+        heading.getStyle().set("font-weight", "700");
+        heading.getStyle().set("color", "var(--lumo-secondary-text-color)");
+        heading.getStyle().set("margin-top", "var(--lumo-space-m)");
+        drawer.add(heading);
+    }
+
+    private void addLink(String label, Class<? extends com.vaadin.flow.component.Component> view) {
+        RouterLink link = new RouterLink(label, view);
+        link.getStyle().set("display", "block");
+        link.getStyle().set("color", "var(--lumo-body-text-color)");
+        link.getStyle().set("text-decoration", "none");
+        drawer.add(link);
     }
 
     private void changeLanguage(String locale) {

@@ -7,9 +7,13 @@ workshops and production planning.
 
 ### Features
 
-- Workshop, equipment, machine, product, capability, and routing management.
-- Physical piece and storage-location management, with exclusive piece
-  reservation during transformations.
+- Task-oriented manager, operator, and administrator workspaces.
+- Product catalogue for raw materials, intermediate goods, and finished
+  products, with standard units and bills of materials.
+- Quantity-based stock by storage location, movement history, purchase orders,
+  receipts, and replenishment suggestions expanded through product components.
+- Workshop, equipment, machine, team, capability, and routing management from
+  task-related screens.
 - Alternative manufacturing routings for the same product.
 - Production orders with automatic decomposition into specialized goals.
 - On-demand task requests by operators.
@@ -103,9 +107,15 @@ d'ateliers et de planification de production.
 
 ### Fonctionnalités
 
-- Gestion des ateliers, équipements, machines, produits, capacités et gammes.
-- Gestion des pièces physiques et des emplacements de stockage, avec
-  réservation exclusive d'une pièce pendant sa transformation.
+- Espaces de travail orientés tâches pour les responsables, ouvriers et
+  administrateurs.
+- Catalogue de matières premières, produits intermédiaires et produits finis,
+  avec unités standard et nomenclatures.
+- Stock en quantités par emplacement, historique des mouvements, commandes,
+  réceptions et suggestions de réapprovisionnement calculées à travers les
+  composants des produits.
+- Gestion de l'atelier, des équipements, machines, équipes, capacités et gammes
+  depuis les écrans liés aux tâches.
 - Plusieurs gammes de fabrication alternatives pour un même produit.
 - Ordres de production décomposés automatiquement en objectifs spécialisés.
 - Demande de tâches à la demande par les ouvriers.

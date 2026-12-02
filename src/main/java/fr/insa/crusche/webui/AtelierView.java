@@ -5,11 +5,17 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.H3;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.tabs.Tab;
+import com.vaadin.flow.component.tabs.Tabs;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.router.BeforeEnterEvent;
+import com.vaadin.flow.router.BeforeEnterObserver;
 import fr.insa.crusche.model.Workshop;
 import fr.ascol.database.DatabaseManager;
 
@@ -18,9 +24,16 @@ import java.util.List;
 import java.util.Map;
 
 @Route(value = "atelier", layout = MainLayout.class)
-public class AtelierView extends VerticalLayout {
+public class AtelierView extends VerticalLayout implements BeforeEnterObserver {
 
     private final Grid<Workshop> grid = new Grid<>(Workshop.class, false);
+    private final Grid<Map<String, Object>> machineGrid = new Grid<>();
+    private final Div tabContent = new Div();
+    private final Tab overviewTab = new Tab(I18n.t("Vue d'ensemble"));
+    private final Tab machinesTab = new Tab(I18n.t("Machines"));
+    private final Tab equipmentTab = new Tab(I18n.t("Équipements"));
+    private final Tab capabilitiesTab = new Tab(I18n.t("Capacités"));
+    private final Tab floorPlanTab = new Tab(I18n.t("Plan de l'atelier"));
 
     public AtelierView() {
         setSizeFull();
@@ -43,6 +56,14 @@ public class AtelierView extends VerticalLayout {
         toolbar.add(addButton, refreshButton);
         toolbar.expand(refreshButton);
 
+        machineGrid.setHeight("260px");
+        machineGrid.addColumn(row -> row.get("type")).setHeader(I18n.t("Machine")).setAutoWidth(true);
+        machineGrid.addColumn(row -> row.get("equipment_ref"))
+            .setHeader(I18n.t("Équipement")).setAutoWidth(true);
+        machineGrid.addColumn(row -> row.get("status")).setHeader(I18n.t("Statut")).setAutoWidth(true);
+        machineGrid.addColumn(row -> row.get("capabilities"))
+            .setHeader(I18n.t("Capacités")).setFlexGrow(1);
+
         grid.setSizeFull();
         grid.addColumn(Workshop::getId).setHeader("ID").setWidth("80px").setFlexGrow(0);
         grid.addColumn(Workshop::getName).setHeader(I18n.t("Nom")).setAutoWidth(true);
@@ -51,9 +72,41 @@ public class AtelierView extends VerticalLayout {
             new Button(I18n.t("Supprimer"), e -> deleteWorkshop(workshop))
         )).setHeader(I18n.t("Actions")).setAutoWidth(true);
 
-        add(title, toolbar, grid);
-        setFlexGrow(1, grid);
+        Tabs tabs = new Tabs(overviewTab, machinesTab, equipmentTab, capabilitiesTab, floorPlanTab);
+        tabs.setWidthFull();
+        tabContent.setSizeFull();
+        tabs.addSelectedChangeListener(event -> showTab(event.getSelectedTab(), toolbar));
+        add(title, tabs, tabContent);
+        setFlexGrow(1, tabContent);
         loadData();
+        showTab(overviewTab, toolbar);
+    }
+
+    @Override
+    public void beforeEnter(BeforeEnterEvent event) {
+        if (!SessionService.getInstance().canManageWorkshop()) {
+            event.forwardTo("tache");
+        }
+    }
+
+    private void showTab(Tab selected, HorizontalLayout workshopToolbar) {
+        tabContent.removeAll();
+        if (selected == overviewTab) {
+            VerticalLayout overview = new VerticalLayout(
+                new H3(I18n.t("État des machines")), machineGrid,
+                new H3(I18n.t("Ateliers configurés")), workshopToolbar, grid);
+            overview.setSizeFull();
+            overview.setPadding(false);
+            tabContent.add(overview);
+        } else if (selected == machinesTab) {
+            tabContent.add(new MachineView());
+        } else if (selected == equipmentTab) {
+            tabContent.add(new EquipementView());
+        } else if (selected == capabilitiesTab) {
+            tabContent.add(new CapabilityView());
+        } else if (selected == floorPlanTab) {
+            tabContent.add(new WorkshopMapView());
+        }
     }
 
     private void loadData() {
@@ -67,6 +120,16 @@ public class AtelierView extends VerticalLayout {
             workshops.add(w);
         }
         grid.setItems(workshops);
+        machineGrid.setItems(DatabaseManager.query("""
+            SELECT m.id, m.type, m.status, e.equipment_ref,
+                   GROUP_CONCAT(c.name ORDER BY c.name SEPARATOR ', ') AS capabilities
+            FROM machine m
+            JOIN equipment e ON e.id = m.equipment_id
+            LEFT JOIN machine_capability mc ON mc.machine_id = m.id
+            LEFT JOIN capability c ON c.id = mc.capability_id
+            GROUP BY m.id, m.type, m.status, e.equipment_ref
+            ORDER BY m.status, e.equipment_ref
+            """));
     }
 
     private void openWorkshopDialog(Workshop workshop) {
