@@ -10,10 +10,14 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 import fr.ascol.utils.Env;
 
@@ -285,52 +289,14 @@ public final class DatabaseManager {
      * sur le classpath, triés par nom (ordre d'exécution).
      */
     private static List<String> listerFichiersMigration() {
-        // On scanne via l'URL du classpath
-        var url = DatabaseManager.class.getClassLoader().getResource("migrations");
-        if (url == null) {
-            return List.of(); // pas de dossier migrations
-        }
-        
+        var resolver = new PathMatchingResourcePatternResolver(DatabaseManager.class.getClassLoader());
         try {
-            if ("file".equals(url.getProtocol())) {
-                // En mode développement (fichiers sur disque)
-                var dir = java.nio.file.Paths.get(url.toURI());
-                return java.nio.file.Files.list(dir)
-                        .filter(p -> p.getFileName().toString().endsWith(".sql"))
-                        .map(p -> p.getFileName().toString())
-                        .sorted()
-                        .collect(Collectors.toList());
-            } else if ("jar".equals(url.getProtocol())) {
-                // Dans un JAR : on parse l'URL jar:file:...!/migrations
-                return listerDepuisJar(url);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Erreur scan migrations : " + url, e);
-        }
-        return List.of();
-    }
-
-    /**
-     * Liste les fichiers .sql dans un JAR (url protocole jar).
-     */
-    private static List<String> listerDepuisJar(java.net.URL urlMigrations) {
-        try {
-            // urlMigrations = jar:file:.../app.jar!/migrations
-            String urlStr = urlMigrations.toString();
-            // Extraire le chemin du JAR
-            int idx = urlStr.indexOf("!/");
-            String jarPath = urlStr.substring(4, idx); // retire "jar:" et tout après "!/"
-            java.net.URI jarUri = new java.net.URI(jarPath);
-            try (var fs = java.nio.file.FileSystems.newFileSystem(jarUri, Map.of())) {
-                var path = fs.getPath("/migrations");
-                return java.nio.file.Files.list(path)
-                        .filter(p -> p.getFileName().toString().endsWith(".sql"))
-                        .map(p -> p.getFileName().toString())
-                        .sorted()
-                        .collect(Collectors.toList());
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Erreur lecture migrations dans JAR", e);
+            return Arrays.stream(resolver.getResources("classpath:migrations/*.sql"))
+                    .map(Resource::getFilename)
+                    .sorted()
+                    .toList();
+        } catch (IOException e) {
+            throw new RuntimeException("Erreur scan migrations", e);
         }
     }
 

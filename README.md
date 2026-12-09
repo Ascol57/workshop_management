@@ -9,12 +9,16 @@ workshops and production planning.
 
 - Task-oriented manager, operator, and administrator workspaces.
 - Product catalogue for raw materials, intermediate goods, and finished
-  products, with standard units and bills of materials.
+  products, with standard units.
 - Quantity-based stock by storage location, movement history, purchase orders,
-  receipts, and replenishment suggestions expanded through product components.
-- Workshop, equipment, machine, team, capability, and routing management from
-  task-related screens.
-- Alternative manufacturing routings for the same product.
+  receipts, and replenishment suggestions based on active operation inputs.
+- Workshop and machine management from task-related screens. Each machine
+  combines its physical reference and description with its production
+  capabilities, cost, status, and floor-plan position.
+- Alternative manufacturing routings for the same product, each with its own
+  operation inputs, outputs, capabilities, and per-cycle yields.
+- Transactional material consumption and output stock movements for every
+  completed production cycle, including multi-unit yields.
 - Production orders with automatic decomposition into specialized goals.
 - On-demand task requests by operators.
 - Automatic machine selection based on capability, operator authorization,
@@ -114,8 +118,9 @@ d'ateliers et de planification de production.
 - Stock en quantités par emplacement, historique des mouvements, commandes,
   réceptions et suggestions de réapprovisionnement calculées à travers les
   composants des produits.
-- Gestion de l'atelier, des équipements, machines, équipes, capacités et gammes
-  depuis les écrans liés aux tâches.
+- Gestion de l'atelier, des machines, équipes, capacités et gammes depuis les
+  écrans liés aux tâches. Chaque machine rassemble sa référence, sa description,
+  ses capacités de production, son coût, son statut et sa position sur le plan.
 - Plusieurs gammes de fabrication alternatives pour un même produit.
 - Ordres de production décomposés automatiquement en objectifs spécialisés.
 - Demande de tâches à la demande par les ouvriers.
@@ -131,6 +136,20 @@ d'ateliers et de planification de production.
 - Java 25
 - Maven (ou le Maven Wrapper inclus)
 - MySQL
+
+### Développement avec une base locale
+
+Avec Docker et Docker Compose disponibles, lancez `./scripts/dev run`.
+Le script démarre MySQL 8.4 sur `127.0.0.1:3307`, attend que la base
+`workshop_dev` soit prête puis lance Vaadin sur <http://127.0.0.1:8080>.
+Il utilise les identifiants de développement définis dans `compose.yaml`.
+
+- `./scripts/dev test` exécute les tests Maven sans démarrer MySQL.
+- `./scripts/dev db-stop` arrête MySQL et conserve ses données pour le prochain lancement.
+- `./mvnw clean package` produit le WAR dans `target/`.
+
+Le POM et le déploiement Tomcat ciblent Java 21. Le poste de développement
+et l’image Docker utilisent Java 25.
 
 ### Configuration
 

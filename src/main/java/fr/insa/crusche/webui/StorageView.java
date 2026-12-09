@@ -149,13 +149,13 @@ public class StorageView extends VerticalLayout implements BeforeEnterObserver {
     private void loadStock() {
         stockGrid.setItems(DatabaseManager.query("""
             SELECT p.id AS product_id, p.code, p.description, p.unit,
-                   SUM(sm.quantity) AS quantity, sl.id AS location_id, sl.name AS location_name
+                   COALESCE(SUM(sm.quantity), 0) AS quantity,
+                   sl.id AS location_id, sl.name AS location_name
             FROM product p
             JOIN storage_location sl ON sl.workshop_id = p.workshop_id
-            JOIN stock_movement_detail sm
+            LEFT JOIN stock_movement_detail sm
                 ON sm.product_id = p.id AND sm.storage_location_id = sl.id
             GROUP BY p.id, p.code, p.description, p.unit, sl.id, sl.name
-            HAVING SUM(sm.quantity) <> 0
             ORDER BY p.code, sl.name
             """));
         movementsGrid.setItems(DatabaseManager.query("""
@@ -196,62 +196,26 @@ public class StorageView extends VerticalLayout implements BeforeEnterObserver {
     }
 
     private List<Map<String, Object>> calculateSuggestions() {
-        List<Map<String, Object>> goals = DatabaseManager.query("""
-            SELECT g.product_id, GREATEST(g.target_quantity - COALESCE(
-                CASE WHEN g.output_storage_location_id IS NOT NULL THEN (
-                    SELECT COUNT(*)
-                    FROM task t
-                    JOIN specialized_goal sg ON sg.id = t.specialized_goal_id
-                    JOIN operation op ON op.id = sg.operation_id
-                    WHERE sg.general_goal_id = g.id
-                      AND op.sequence_order = (
-                          SELECT MIN(first_op.sequence_order)
-                          FROM operation first_op WHERE first_op.routing_id = g.routing_id
-                      )
-                      AND t.status IN ('PENDING', 'IN_PROGRESS', 'COMPLETED')
-                ) ELSE (
-                    SELECT COUNT(*)
-                    FROM task t
-                    JOIN specialized_goal sg ON sg.id = t.specialized_goal_id
-                    JOIN operation op ON op.id = sg.operation_id
-                    WHERE sg.general_goal_id = g.id
-                      AND op.sequence_order = (
-                          SELECT MAX(last_op.sequence_order)
-                          FROM operation last_op WHERE last_op.routing_id = g.routing_id
-                      )
-                      AND t.status = 'COMPLETED'
-                ) END, 0), 0) AS remaining_quantity
-            FROM general_goal g
-            WHERE g.status = 'IN_PROGRESS' AND g.product_id IS NOT NULL
-            """);
-        Map<Integer, Map<Integer, Double>> components = new HashMap<>();
-        for (Map<String, Object> row : DatabaseManager.query("""
-            SELECT product_id, component_product_id, quantity
-            FROM product_component
-            """)) {
-            int parentId = ((Number) row.get("product_id")).intValue();
-            int componentId = ((Number) row.get("component_product_id")).intValue();
-            double quantity = ((Number) row.get("quantity")).doubleValue();
-            components.computeIfAbsent(parentId, ignored -> new HashMap<>())
-                .put(componentId, quantity);
-        }
-        Map<Integer, Double> availableIntermediates = new HashMap<>();
-        for (Map<String, Object> row : DatabaseManager.query("""
-            SELECT p.id, COALESCE(SUM(sm.quantity), 0) AS quantity
-            FROM product p
-            LEFT JOIN stock_movement_detail sm ON sm.product_id = p.id
-            WHERE p.product_type = 'INTERMEDIATE'
-            GROUP BY p.id
-            """)) {
-            availableIntermediates.put(((Number) row.get("id")).intValue(),
-                ((Number) row.get("quantity")).doubleValue());
-        }
         Map<Integer, Double> grossNeeds = new HashMap<>();
-        for (Map<String, Object> goal : goals) {
-            int productId = ((Number) goal.get("product_id")).intValue();
-            double quantity = ((Number) goal.get("remaining_quantity")).doubleValue();
-            explodeRequirements(productId, quantity, true, components,
-                availableIntermediates, new ArrayList<>(), grossNeeds);
+        for (Map<String, Object> need : DatabaseManager.query("""
+            SELECT oi.product_id,
+                   SUM(oi.quantity_per_run * GREATEST(sg.target_runs - COALESCE(task_count.runs, 0), 0))
+                       AS gross_need
+            FROM general_goal g
+            JOIN specialized_goal sg ON sg.general_goal_id = g.id
+            JOIN operation op ON op.id = sg.operation_id
+            JOIN operation_input oi ON oi.operation_id = op.id
+            JOIN product p ON p.id = oi.product_id AND p.product_type = 'RAW'
+            LEFT JOIN (
+                SELECT specialized_goal_id, COUNT(*) AS runs
+                FROM task
+                GROUP BY specialized_goal_id
+            ) task_count ON task_count.specialized_goal_id = sg.id
+            WHERE g.status = 'IN_PROGRESS' AND sg.status = 'IN_PROGRESS'
+            GROUP BY oi.product_id
+            """)) {
+            grossNeeds.put(((Number) need.get("product_id")).intValue(),
+                ((Number) need.get("gross_need")).doubleValue());
         }
 
         List<Map<String, Object>> suggestions = new ArrayList<>();
@@ -275,42 +239,6 @@ public class StorageView extends VerticalLayout implements BeforeEnterObserver {
             }
         }
         return suggestions;
-    }
-
-    private void explodeRequirements(int productId, double quantity,
-                                     boolean root,
-                                     Map<Integer, Map<Integer, Double>> components,
-                                     Map<Integer, Double> availableIntermediates,
-                                     List<Integer> path, Map<Integer, Double> grossNeeds) {
-        if (path.contains(productId)) {
-            throw new IllegalStateException(I18n.t("Cycle détecté dans les nomenclatures"));
-        }
-        List<Integer> nextPath = new ArrayList<>(path);
-        nextPath.add(productId);
-        List<Map<String, Object>> product = DatabaseManager.query(
-            "SELECT product_type FROM product WHERE id = ?", productId);
-        String type = product.isEmpty() ? null : (String) product.get(0).get("product_type");
-        if (!root && "RAW".equals(type)) {
-            grossNeeds.merge(productId, quantity, Double::sum);
-            return;
-        }
-        if (!root && "INTERMEDIATE".equals(type)) {
-            double available = availableIntermediates.getOrDefault(productId, 0.0);
-            double used = Math.min(available, quantity);
-            availableIntermediates.put(productId, available - used);
-            quantity -= used;
-            if (quantity <= 0.0001) {
-                return;
-            }
-        }
-        Map<Integer, Double> children = components.getOrDefault(productId, Map.of());
-        if (children.isEmpty()) {
-            return;
-        }
-        for (Map.Entry<Integer, Double> child : children.entrySet()) {
-            explodeRequirements(child.getKey(), quantity * child.getValue(), false,
-                components, availableIntermediates, nextPath, grossNeeds);
-        }
     }
 
     private void openAdjustmentDialog(Map<String, Object> row) {

@@ -270,6 +270,21 @@ public class GeneralGoalView extends VerticalLayout implements BeforeEnterObserv
                     }
                 } else {
                     goalId = ((Number) row.get("id")).intValue();
+                    try (PreparedStatement tasks = connection.prepareStatement("""
+                            SELECT COUNT(*)
+                            FROM task t
+                            JOIN specialized_goal sg ON sg.id = t.specialized_goal_id
+                            WHERE sg.general_goal_id = ?
+                            """)) {
+                        tasks.setInt(1, goalId);
+                        try (ResultSet result = tasks.executeQuery()) {
+                            result.next();
+                            if (result.getLong(1) > 0) {
+                                throw new IllegalStateException(I18n.t(
+                                    "Un ordre ne peut plus être modifié après la création de tâches."));
+                            }
+                        }
+                    }
                     try (PreparedStatement update = connection.prepareStatement("""
                             UPDATE general_goal
                             SET target_quantity = ?, workshop_id = ?, product_id = ?,
@@ -287,7 +302,9 @@ public class GeneralGoalView extends VerticalLayout implements BeforeEnterObserv
                         }
                     }
                 }
-                ensureSpecializedGoals(connection, goalId, routingId);
+                Map<Integer, Integer> plannedRuns = RoutingPlanService.calculateTaskRuns(
+                    connection, ((Number) routingId).intValue(), ((Number) productId).intValue(), target);
+                ensureSpecializedGoals(connection, goalId, routingId, plannedRuns);
                 connection.commit();
             } catch (SQLException | RuntimeException exception) {
                 connection.rollback();
@@ -296,8 +313,8 @@ public class GeneralGoalView extends VerticalLayout implements BeforeEnterObserv
         }
     }
 
-    private void ensureSpecializedGoals(Connection connection, int generalGoalId, Object routingId)
-            throws SQLException {
+    private void ensureSpecializedGoals(Connection connection, int generalGoalId, Object routingId,
+                                        Map<Integer, Integer> plannedRuns) throws SQLException {
         try (PreparedStatement delete = connection.prepareStatement("""
                 DELETE sg
                 FROM specialized_goal sg
@@ -313,20 +330,55 @@ public class GeneralGoalView extends VerticalLayout implements BeforeEnterObserv
             delete.setObject(2, routingId);
             delete.executeUpdate();
         }
-        try (PreparedStatement insert = connection.prepareStatement("""
-                INSERT INTO specialized_goal (step, status, general_goal_id, operation_id)
-                SELECT op.description, 'IN_PROGRESS', ?, op.id
-                FROM routing r
-                JOIN operation op ON op.routing_id = r.id
-                LEFT JOIN specialized_goal existing
-                    ON existing.general_goal_id = ?
-                    AND existing.operation_id = op.id
-                WHERE r.id = ? AND existing.id IS NULL
+        try (PreparedStatement operations = connection.prepareStatement("""
+                SELECT op.id, op.description
+                FROM operation op
+                WHERE op.routing_id = ?
+                ORDER BY op.sequence_order, op.id
                 """)) {
-            insert.setInt(1, generalGoalId);
-            insert.setInt(2, generalGoalId);
-            insert.setObject(3, routingId);
-            insert.executeUpdate();
+            operations.setObject(1, routingId);
+            try (ResultSet result = operations.executeQuery()) {
+                while (result.next()) {
+                    int operationId = result.getInt("id");
+                    int targetRuns = plannedRuns.getOrDefault(operationId, 0);
+                    String status = targetRuns == 0 ? "ACHIEVED" : "IN_PROGRESS";
+                    try (PreparedStatement existing = connection.prepareStatement("""
+                            SELECT id FROM specialized_goal
+                            WHERE general_goal_id = ? AND operation_id = ?
+                            """)) {
+                        existing.setInt(1, generalGoalId);
+                        existing.setInt(2, operationId);
+                        try (ResultSet existingResult = existing.executeQuery()) {
+                            if (existingResult.next()) {
+                                try (PreparedStatement update = connection.prepareStatement("""
+                                        UPDATE specialized_goal
+                                        SET step = ?, status = ?, target_runs = ?
+                                        WHERE id = ?
+                                        """)) {
+                                    update.setString(1, result.getString("description"));
+                                    update.setString(2, status);
+                                    update.setInt(3, targetRuns);
+                                    update.setInt(4, existingResult.getInt("id"));
+                                    update.executeUpdate();
+                                }
+                            } else {
+                                try (PreparedStatement insert = connection.prepareStatement("""
+                                        INSERT INTO specialized_goal
+                                            (step, status, general_goal_id, operation_id, target_runs)
+                                        VALUES (?, ?, ?, ?, ?)
+                                        """)) {
+                                    insert.setString(1, result.getString("description"));
+                                    insert.setString(2, status);
+                                    insert.setInt(3, generalGoalId);
+                                    insert.setInt(4, operationId);
+                                    insert.setInt(5, targetRuns);
+                                    insert.executeUpdate();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -344,20 +396,20 @@ public class GeneralGoalView extends VerticalLayout implements BeforeEnterObserv
             steps.setWidthFull();
             steps.addColumn(item -> item.get("sequence_order")).setHeader(I18n.t("Ordre"));
             steps.addColumn(item -> item.get("step")).setHeader(I18n.t("Étape")).setFlexGrow(1);
-            steps.addColumn(item -> item.get("completed")).setHeader(I18n.t("Réalisé"));
-            steps.addColumn(item -> item.get("remaining")).setHeader(I18n.t("Restant"));
+            steps.addColumn(item -> item.get("completed")).setHeader(I18n.t("Cycles terminés"));
+            steps.addColumn(item -> item.get("remaining")).setHeader(I18n.t("Cycles restants"));
             steps.addColumn(item -> item.get("status")).setHeader(I18n.t("Statut"));
             steps.setItems(DatabaseManager.query("""
                 SELECT op.sequence_order, op.description AS step, sg.status,
                        COUNT(CASE WHEN t.status = 'COMPLETED' THEN 1 END) AS completed,
-                       GREATEST(g.target_quantity -
+                       GREATEST(sg.target_runs -
                            COUNT(CASE WHEN t.status = 'COMPLETED' THEN 1 END), 0) AS remaining
                 FROM specialized_goal sg
                 JOIN operation op ON op.id = sg.operation_id
                 JOIN general_goal g ON g.id = sg.general_goal_id
                 LEFT JOIN task t ON t.specialized_goal_id = sg.id
                 WHERE g.id = ?
-                GROUP BY op.sequence_order, op.description, sg.status, g.target_quantity
+                GROUP BY op.sequence_order, op.description, sg.status, sg.target_runs
                 ORDER BY op.sequence_order
                 """, row.get("id")));
             Dialog dialog = new Dialog();

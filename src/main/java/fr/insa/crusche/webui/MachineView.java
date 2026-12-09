@@ -13,6 +13,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.router.RouteAlias;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import fr.ascol.database.DatabaseManager;
 
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 @Route(value = "machine", layout = MainLayout.class)
+@RouteAlias(value = "equipement", layout = MainLayout.class)
 public class MachineView extends VerticalLayout {
 
     private final Grid<Map<String, Object>> grid = new Grid<>();
@@ -34,7 +36,7 @@ public class MachineView extends VerticalLayout {
         setPadding(true);
         setSpacing(true);
 
-        H2 title = new H2(I18n.t("Machine"));
+        H2 title = new H2(I18n.t("Machines"));
         title.getStyle().set("margin", "0");
 
         HorizontalLayout toolbar = new HorizontalLayout();
@@ -50,13 +52,13 @@ public class MachineView extends VerticalLayout {
         toolbar.add(addButton, refreshButton);
 
         grid.setSizeFull();
-        grid.addColumn(r -> r.get("id")).setHeader("ID").setWidth("80px").setFlexGrow(0);
-        grid.addColumn(r -> r.get("type")).setHeader("Type").setAutoWidth(true);
-        grid.addColumn(r -> r.get("hourly_cost")).setHeader("Coût/h").setAutoWidth(true);
-        grid.addColumn(r -> r.get("x")).setHeader("X").setAutoWidth(true);
-        grid.addColumn(r -> r.get("y")).setHeader("Y").setAutoWidth(true);
-        grid.addColumn(r -> r.get("status")).setHeader("Statut").setAutoWidth(true);
-        grid.addColumn(r -> r.get("equipment_id")).setHeader("Équipement").setAutoWidth(true);
+        grid.addColumn(r -> r.get("machine_ref")).setHeader(I18n.t("Référence")).setAutoWidth(true);
+        grid.addColumn(r -> r.get("type")).setHeader(I18n.t("Type")).setAutoWidth(true);
+        grid.addColumn(r -> r.get("description")).setHeader(I18n.t("Description")).setFlexGrow(1);
+        grid.addColumn(r -> r.get("workshop_name")).setHeader(I18n.t("Atelier")).setAutoWidth(true);
+        grid.addColumn(r -> r.get("hourly_cost")).setHeader(I18n.t("Coût/h")).setAutoWidth(true);
+        grid.addColumn(r -> r.get("capabilities")).setHeader(I18n.t("Capacités")).setAutoWidth(true);
+        grid.addColumn(r -> r.get("status")).setHeader(I18n.t("Statut")).setAutoWidth(true);
         grid.addComponentColumn(row -> new HorizontalLayout(
             new Button(I18n.t("Modifier"), e -> openDialog(row)),
             new Button(I18n.t("Supprimer"), e -> delete(row))
@@ -68,25 +70,41 @@ public class MachineView extends VerticalLayout {
     }
 
     private void loadData() {
-        String sql = "SELECT * FROM machine";
-        List<Map<String, Object>> rows = DatabaseManager.query(sql);
+        List<Map<String, Object>> rows = DatabaseManager.query("""
+            SELECT m.id, m.machine_ref, m.type, m.description, m.workshop_id,
+                   m.hourly_cost, m.x, m.y, m.status,
+                   w.name AS workshop_name,
+                   GROUP_CONCAT(c.name ORDER BY c.name SEPARATOR ', ') AS capabilities
+            FROM machine m
+            JOIN workshop w ON w.id = m.workshop_id
+            LEFT JOIN machine_capability mc ON mc.machine_id = m.id
+            LEFT JOIN capability c ON c.id = mc.capability_id
+            GROUP BY m.id, m.machine_ref, m.type, m.description, m.workshop_id,
+                     m.hourly_cost, m.x, m.y, m.status, w.name
+            ORDER BY w.name, m.machine_ref
+            """);
         grid.setItems(rows);
     }
 
     private void openDialog(Map<String, Object> row) {
         Dialog dialog = new Dialog();
         dialog.setHeaderTitle(row == null ? I18n.t("Ajouter une machine") : I18n.t("Modifier la machine"));
+        TextField reference = new TextField(I18n.t("Référence"));
+        TextField description = new TextField(I18n.t("Description"));
+        ComboBox<Map<String, Object>> workshop = new ComboBox<>(I18n.t("Atelier"));
+        List<Map<String, Object>> workshops = DatabaseManager.query(
+            "SELECT id, name FROM workshop ORDER BY name");
+        workshop.setItems(workshops);
+        workshop.setItemLabelGenerator(item -> String.valueOf(item.get("name")));
         TextField type = new TextField(I18n.t("Type"));
         NumberField hourlyCost = new NumberField(I18n.t("Coût horaire"));
         NumberField x = new NumberField("X");
         NumberField y = new NumberField("Y");
         TextField status = new TextField(I18n.t("Statut"));
-        ComboBox<Map<String, Object>> equipment = new ComboBox<>(I18n.t("Équipement"));
         CheckboxGroup<Map<String, Object>> capabilities = new CheckboxGroup<>(I18n.t("Capacités"));
-        List<Map<String, Object>> equipments = DatabaseManager.query(
-            "SELECT id, equipment_ref, description FROM equipment ORDER BY equipment_ref");
-        equipment.setItems(equipments);
-        equipment.setItemLabelGenerator(item -> item.get("equipment_ref") + " - " + item.get("description"));
+        reference.setWidthFull();
+        description.setWidthFull();
+        workshop.setWidthFull();
         type.setWidthFull();
         hourlyCost.setWidthFull();
         x.setWidthFull();
@@ -96,22 +114,22 @@ public class MachineView extends VerticalLayout {
         hourlyCost.setRequiredIndicatorVisible(true);
         x.setMin(0);
         y.setMin(0);
-        equipment.setWidthFull();
         List<Map<String, Object>> capabilityRows = DatabaseManager.query(
             "SELECT id, name FROM capability ORDER BY name");
         capabilities.setItems(capabilityRows);
         capabilities.setItemLabelGenerator(item -> String.valueOf(item.get("name")));
         capabilities.setWidthFull();
         if (row != null) {
+            reference.setValue(String.valueOf(row.get("machine_ref")));
+            description.setValue(String.valueOf(row.get("description")));
+            workshops.stream()
+                .filter(item -> item.get("id").toString().equals(String.valueOf(row.get("workshop_id"))))
+                .findFirst().ifPresent(workshop::setValue);
             type.setValue(String.valueOf(row.get("type")));
             hourlyCost.setValue(((Number) row.get("hourly_cost")).doubleValue());
             x.setValue(((Number) row.get("x")).doubleValue());
             y.setValue(((Number) row.get("y")).doubleValue());
             status.setValue(String.valueOf(row.get("status")));
-            equipments.stream()
-                .filter(item -> item.get("id").toString().equals(row.get("equipment_id").toString()))
-                .findFirst()
-                .ifPresent(equipment::setValue);
             capabilities.setValue(capabilityRows.stream()
                 .filter(capability -> DatabaseManager.query(
                     "SELECT capability_id FROM machine_capability WHERE machine_id = ? AND capability_id = ?",
@@ -126,13 +144,15 @@ public class MachineView extends VerticalLayout {
         Button cancel = new Button(I18n.t("Annuler"), e -> dialog.close());
         Button save = new Button(I18n.t("Enregistrer"), e -> {
             try {
-                if (hourlyCost.getValue() == null || x.getValue() == null || y.getValue() == null
-                        || equipment.getValue() == null) {
+                if (reference.getValue().isBlank() || description.getValue().isBlank()
+                        || workshop.getValue() == null || hourlyCost.getValue() == null
+                        || x.getValue() == null || y.getValue() == null) {
                     throw new IllegalArgumentException(I18n.t("Informations invalides"));
                 }
-                saveMachine(row, type.getValue().trim(), hourlyCost.getValue(),
+                saveMachine(row, reference.getValue().trim(), description.getValue().trim(),
+                    workshop.getValue().get("id"), type.getValue().trim(), hourlyCost.getValue(),
                     x.getValue(), y.getValue(), status.getValue().trim().toUpperCase(),
-                    equipment.getValue().get("id"), capabilities.getValue());
+                    capabilities.getValue());
                 dialog.close();
                 loadData();
             } catch (SQLException | RuntimeException ex) {
@@ -141,13 +161,15 @@ public class MachineView extends VerticalLayout {
             }
         });
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        dialog.add(new VerticalLayout(type, hourlyCost, x, y, status, equipment, capabilities,
+        dialog.add(new VerticalLayout(reference, description, workshop, type,
+            hourlyCost, x, y, status, capabilities,
             new HorizontalLayout(cancel, save)));
         dialog.open();
     }
 
-    private void saveMachine(Map<String, Object> row, String type, double hourlyCost,
-                             double x, double y, String status, Object equipmentId,
+    private void saveMachine(Map<String, Object> row, String reference, String description,
+                             Object workshopId, String type, double hourlyCost, double x, double y,
+                             String status,
                              Set<Map<String, Object>> selectedCapabilities)
             throws SQLException {
         try (Connection connection = DatabaseManager.getConnection()) {
@@ -157,15 +179,18 @@ public class MachineView extends VerticalLayout {
                 if (row == null) {
                     try (PreparedStatement insert = connection.prepareStatement("""
                             INSERT INTO machine
-                                (type, hourly_cost, x, y, status, equipment_id)
-                            VALUES (?, ?, ?, ?, ?, ?)
+                                (machine_ref, description, workshop_id, type,
+                                 hourly_cost, x, y, status)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                             """, PreparedStatement.RETURN_GENERATED_KEYS)) {
-                        insert.setString(1, type);
-                        insert.setDouble(2, hourlyCost);
-                        insert.setDouble(3, x);
-                        insert.setDouble(4, y);
-                        insert.setString(5, status);
-                        insert.setObject(6, equipmentId);
+                        insert.setString(1, reference);
+                        insert.setString(2, description);
+                        insert.setObject(3, workshopId);
+                        insert.setString(4, type);
+                        insert.setDouble(5, hourlyCost);
+                        insert.setDouble(6, x);
+                        insert.setDouble(7, y);
+                        insert.setString(8, status);
                         insert.executeUpdate();
                         try (ResultSet keys = insert.getGeneratedKeys()) {
                             if (!keys.next()) {
@@ -178,16 +203,19 @@ public class MachineView extends VerticalLayout {
                     machineId = ((Number) row.get("id")).intValue();
                     try (PreparedStatement update = connection.prepareStatement("""
                             UPDATE machine
-                            SET type = ?, hourly_cost = ?, x = ?, y = ?, status = ?, equipment_id = ?
+                            SET machine_ref = ?, description = ?, workshop_id = ?, type = ?,
+                                hourly_cost = ?, x = ?, y = ?, status = ?
                             WHERE id = ?
                             """)) {
-                        update.setString(1, type);
-                        update.setDouble(2, hourlyCost);
-                        update.setDouble(3, x);
-                        update.setDouble(4, y);
-                        update.setString(5, status);
-                        update.setObject(6, equipmentId);
-                        update.setInt(7, machineId);
+                        update.setString(1, reference);
+                        update.setString(2, description);
+                        update.setObject(3, workshopId);
+                        update.setString(4, type);
+                        update.setDouble(5, hourlyCost);
+                        update.setDouble(6, x);
+                        update.setDouble(7, y);
+                        update.setString(8, status);
+                        update.setInt(9, machineId);
                         if (update.executeUpdate() != 1) {
                             throw new IllegalStateException(I18n.t("Machine introuvable"));
                         }

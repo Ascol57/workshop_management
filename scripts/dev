@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+db() {
+  docker compose --env-file /dev/null -p workshop-management-dev -f compose.yaml "$@"
+}
+
+case "${1:-run}" in
+  run)
+    db up -d --wait --wait-timeout 120 mysql
+    export DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=workshop_dev
+    export DB_USER=workshop_dev DB_PASSWORD=workshop_dev
+    export SERVER_ADDRESS=127.0.0.1 VAADIN_LAUNCH_BROWSER=false
+    exec ./mvnw spring-boot:run
+    ;;
+  test)
+    exec ./mvnw test
+    ;;
+  db-stop)
+    db stop mysql
+    ;;
+  *)
+    printf 'Usage: %s [run|test|db-stop]\n' "$0" >&2
+    exit 2
+    ;;
+esac

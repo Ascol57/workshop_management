@@ -91,31 +91,31 @@ final class InventoryService {
         }
     }
 
-    static void consumeBillOfMaterials(Connection connection, int productId,
-                                       double productQuantity, String reference)
+    static void consumeOperationInputs(Connection connection, int operationId,
+                                       double runQuantity, String reference)
             throws SQLException {
-        List<Map<String, Object>> components = new ArrayList<>();
+        List<OperationInput> inputs = new ArrayList<>();
         try (PreparedStatement query = connection.prepareStatement("""
-                SELECT component_product_id, quantity
-                FROM product_component
-                WHERE product_id = ?
-                ORDER BY component_product_id
+                SELECT oi.product_id, p.code, oi.quantity_per_run
+                FROM operation_input oi
+                JOIN product p ON p.id = oi.product_id
+                WHERE oi.operation_id = ?
+                ORDER BY oi.product_id
                 FOR UPDATE
                 """)) {
-            query.setInt(1, productId);
+            query.setInt(1, operationId);
             try (ResultSet result = query.executeQuery()) {
                 while (result.next()) {
-                    components.add(Map.of(
-                        "product_id", result.getInt("component_product_id"),
-                        "quantity", result.getDouble("quantity")));
+                    inputs.add(new OperationInput(result.getInt("product_id"),
+                        result.getString("code"),
+                        result.getDouble("quantity_per_run") * runQuantity));
                 }
             }
         }
 
-        for (Map<String, Object> component : components) {
-            int componentId = ((Number) component.get("product_id")).intValue();
-            double remaining = ((Number) component.get("quantity")).doubleValue() * productQuantity;
-            lockProduct(connection, componentId);
+        for (OperationInput input : inputs) {
+            double remaining = input.quantity();
+            lockProduct(connection, input.productId());
             List<Map<String, Object>> balances = new ArrayList<>();
             double available = 0;
             try (PreparedStatement query = connection.prepareStatement("""
@@ -126,7 +126,7 @@ final class InventoryService {
                     HAVING SUM(quantity) > 0
                     ORDER BY storage_location_id
                     """)) {
-                query.setInt(1, componentId);
+                query.setInt(1, input.productId());
                 try (ResultSet result = query.executeQuery()) {
                     while (result.next()) {
                         double quantity = result.getDouble("quantity");
@@ -139,7 +139,7 @@ final class InventoryService {
             }
             if (available + 0.0001 < remaining) {
                 throw new IllegalStateException(I18n.t("Stock insuffisant pour le composant")
-                    + " #" + componentId);
+                    + " " + input.code() + " (" + remaining + " / " + available + ")");
             }
             for (Map<String, Object> balance : balances) {
                 if (remaining <= 0.0001) {
@@ -147,12 +147,15 @@ final class InventoryService {
                 }
                 double quantity = ((Number) balance.get("quantity")).doubleValue();
                 double used = Math.min(quantity, remaining);
-                changeStock(connection, componentId,
+                changeStock(connection, input.productId(),
                     ((Number) balance.get("location_id")).intValue(), -used,
                     "CONSUMPTION", reference);
                 remaining -= used;
             }
         }
+    }
+
+    private record OperationInput(int productId, String code, double quantity) {
     }
 
     private static double stockAtLocation(Connection connection, int productId, int locationId)

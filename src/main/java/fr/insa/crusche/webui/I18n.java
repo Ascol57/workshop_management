@@ -149,6 +149,50 @@ public final class I18n {
         ,Map.entry("Impossible de supprimer cette capacité", "Unable to delete this capability")
         ,Map.entry("Opérations", "Operations")
         ,Map.entry("Étapes de fabrication", "Manufacturing steps")
+        ,Map.entry("Fabrication par gamme", "Manufacturing routings")
+        ,Map.entry("Chaque gamme définit ses étapes, les matières consommées et les produits obtenus.",
+            "Each routing defines its steps, consumed materials, and produced products.")
+        ,Map.entry("Définir les étapes", "Define steps")
+        ,Map.entry("Étapes", "Steps")
+        ,Map.entry("Entrées par cycle", "Inputs per run")
+        ,Map.entry("Résultats par cycle", "Outputs per run")
+        ,Map.entry("Compétence requise", "Required capability")
+        ,Map.entry("Machines compatibles", "Compatible machines")
+        ,Map.entry("Ajouter une étape", "Add a step")
+        ,Map.entry("Matières utilisées", "Materials consumed")
+        ,Map.entry("Produits obtenus", "Products produced")
+        ,Map.entry("Quantité consommée par cycle", "Quantity consumed per run")
+        ,Map.entry("Quantité produite par cycle", "Quantity produced per run")
+        ,Map.entry("Ajouter une entrée", "Add input")
+        ,Map.entry("Ajouter un résultat", "Add output")
+        ,Map.entry("Chaque étape doit avoir une compétence, au moins une entrée et un résultat.",
+            "Each step needs a capability, at least one input, and one output.")
+        ,Map.entry("Sélectionnez un produit et une quantité positive.",
+            "Select a product and a positive quantity.")
+        ,Map.entry("La gamme doit contenir au moins une étape.",
+            "The routing must contain at least one step.")
+        ,Map.entry("La quantité à produire doit être positive.",
+            "The production quantity must be positive.")
+        ,Map.entry("La gamme sélectionnée ne fabrique pas ce produit.",
+            "The selected routing does not manufacture this product.")
+        ,Map.entry("Un produit ne peut être fabriqué que par une étape de cette gamme.",
+            "A product can only be produced by one step in this routing.")
+        ,Map.entry("La dernière étape doit produire le produit de la gamme.",
+            "The last step must produce the routing's product.")
+        ,Map.entry("Les matières d'une étape doivent être produites par une étape précédente.",
+            "An input must be produced by an earlier step in the routing.")
+        ,Map.entry("Quantité de production trop élevée.", "Production quantity is too large.")
+        ,Map.entry("Terminez ou annulez les ordres actifs avant de modifier cette gamme.",
+            "Complete or cancel active production orders before editing this routing.")
+        ,Map.entry("Un ordre ne peut plus être modifié après la création de tâches.",
+            "A production order cannot be changed after tasks have been created.")
+        ,Map.entry("Retirez les gammes qui fabriquent ce produit avant de le classer comme matière première.",
+            "Remove routings that manufacture this product before classifying it as a raw material.")
+        ,Map.entry("Cycles terminés", "Completed cycles")
+        ,Map.entry("Cycles restants", "Remaining cycles")
+        ,Map.entry("Impossible d'enregistrer l'étape", "Unable to save the step")
+        ,Map.entry("Impossible de réordonner les étapes", "Unable to reorder the steps")
+        ,Map.entry("Opération introuvable", "Operation not found")
         ,Map.entry("Opérations de fabrication", "Manufacturing operations")
         ,Map.entry("Ordre", "Order")
         ,Map.entry("Capacité", "Capability")
@@ -214,6 +258,8 @@ public final class I18n {
             "Resume work before requesting a task")
         ,Map.entry("Tâche introuvable", "Task not found")
         ,Map.entry("Plan de l'atelier", "Workshop floor plan")
+        ,Map.entry("Position de l'emplacement enregistrée", "Storage location position saved")
+        ,Map.entry("Aucun stock dans cet emplacement", "No stock at this location")
         ,Map.entry("Stockage et pièces", "Storage and pieces")
         ,Map.entry("Ajouter un emplacement", "Add storage location")
         ,Map.entry("Ajouter une pièce", "Add piece")
@@ -328,7 +374,6 @@ public final class I18n {
         ,Map.entry("Ateliers configurés", "Configured workshops")
         ,Map.entry("Gérer les machines", "Manage machines")
         ,Map.entry("Gérer les équipements", "Manage equipment")
-        ,Map.entry("Équipements", "Equipment")
         ,Map.entry("Suivi atelier", "Shop-floor")
         ,Map.entry("Planifier et suivre les ordres", "Plan and track orders")
         ,Map.entry("Activité de l'atelier", "Workshop activity")
@@ -346,6 +391,10 @@ public final class I18n {
             "No storage location is configured for produced stock")
         ,Map.entry("Cette invitation a déjà été utilisée", "This invitation has already been used")
         ,Map.entry("Impossible de finaliser l'inscription", "Unable to complete registration")
+        ,Map.entry("Référence", "Reference")
+        ,Map.entry("Type", "Type")
+        ,Map.entry("Coût/h", "Hourly cost")
+        ,Map.entry("Coût horaire", "Hourly cost")
     );
 
     private I18n() {

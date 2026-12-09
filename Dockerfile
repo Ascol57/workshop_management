@@ -5,10 +5,8 @@ COPY --from=jq-stage /jq /usr/bin/jq
 # Test that jq works after copying
 RUN jq --version
 
-ENV HOME=/app
-RUN mkdir -p $HOME
-WORKDIR $HOME
-COPY . $HOME
+WORKDIR /app
+COPY . .
 
 # If you have a Vaadin Pro key, pass it as a secret with id "proKey":
 #
@@ -26,5 +24,5 @@ RUN --mount=type=cache,target=/root/.m2 \
     ./mvnw clean package -DskipTests -Dvaadin.proKey=${PRO_KEY} -Dvaadin.offlineKey=${OFFLINE_KEY}'
 
 FROM eclipse-temurin:25-jre-alpine
-COPY --from=build /app/target/*.jar app.jar
-ENTRYPOINT ["java", "-jar", "/app.jar", "--spring.profiles.active=prod"]
+COPY --from=build /app/target/workshop-management.war /app.war
+ENTRYPOINT ["java", "-jar", "/app.war", "--spring.profiles.active=prod"]

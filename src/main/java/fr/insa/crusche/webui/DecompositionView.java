@@ -74,9 +74,9 @@ public class DecompositionView extends VerticalLayout implements BeforeEnterObse
         specializedGrid.addColumn(row -> row.get("status"))
                 .setHeader(I18n.t("Statut")).setAutoWidth(true);
         specializedGrid.addColumn(row -> row.get("completed_quantity"))
-                .setHeader(I18n.t("Réalisé")).setAutoWidth(true);
+                .setHeader(I18n.t("Cycles terminés")).setAutoWidth(true);
         specializedGrid.addColumn(row -> row.get("remaining_quantity"))
-                .setHeader(I18n.t("Restant")).setAutoWidth(true);
+                .setHeader(I18n.t("Cycles restants")).setAutoWidth(true);
         specializedGrid.asSingleSelect().addValueChangeListener(event -> {
             selectedSpecializedGoalId = event.getValue() == null
                     ? null : ((Number) event.getValue().get("id")).intValue();
@@ -117,15 +117,15 @@ public class DecompositionView extends VerticalLayout implements BeforeEnterObse
         }
         specializedGrid.setItems(DatabaseManager.query(
             """
-            SELECT sg.id, sg.step, sg.status, sg.operation_id,
+            SELECT sg.id, sg.step, sg.status, sg.operation_id, sg.target_runs,
                    COUNT(CASE WHEN t.status = 'COMPLETED' THEN 1 END) AS completed_quantity,
-                   GREATEST(g.target_quantity -
+                   GREATEST(sg.target_runs -
                        COUNT(CASE WHEN t.status = 'COMPLETED' THEN 1 END), 0) AS remaining_quantity
             FROM specialized_goal sg
             JOIN general_goal g ON g.id = sg.general_goal_id
             LEFT JOIN task t ON t.specialized_goal_id = sg.id
             WHERE sg.general_goal_id = ?
-            GROUP BY sg.id, sg.step, sg.status, sg.operation_id, g.target_quantity
+            GROUP BY sg.id, sg.step, sg.status, sg.operation_id, sg.target_runs
             ORDER BY sg.id
             """, selectedGeneralGoalId));
         tasksGrid.setItems(List.of());

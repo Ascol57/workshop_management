@@ -1,165 +1,300 @@
 ---
-title: Workshop Management System - Relational Schema
+title: Workshop Management - Current Relational Schema
 ---
 erDiagram
-    %% ---------- Core entities ----------
+    %% Current schema after migrations 000-018.
+    %% EQUIPMENT, WORKSTATION and their junctions are legacy tables retained
+    %% for existing records; production machines no longer depend on EQUIPMENT.
+
     WORKSHOP {
         int id PK
-        varchar name "NOT NULL"
+        varchar name
     }
 
     APP_USER {
         int id PK
-        varchar name "NOT NULL"
-        varchar first_name "NOT NULL"
-        varchar login "NOT NULL, UNIQUE"
-        varchar password_hash "NOT NULL"
-        varchar role "CHECK IN (WORKSHOP_MANAGER, OPERATOR, ADMINISTRATOR)"
-        int workshop_id FK "-> workshop.id"
+        varchar name
+        varchar first_name
+        varchar login UK
+        varchar password_hash
+        varchar role "MANAGER | OUVRIER | ADMINISTRATEUR"
+        int workshop_id FK
     }
 
     OPERATOR {
-        int id PK, FK "-> app_user.id"
+        int id PK
         float hourly_cost
-        varchar status "CHECK IN (AVAILABLE, OCCUPIED, PAUSED, OFFLINE)"
+        varchar status "AVAILABLE | OCCUPIED | PAUSED | OFFLINE"
+        int user_id FK
     }
 
     WORKSHOP_MANAGER {
-        int id PK, FK "-> app_user.id"
+        int id PK
+        int user_id FK
     }
 
-    EQUIPMENT {
+    USER_INVITATION {
         int id PK
-        varchar equipment_ref "NOT NULL"
-        varchar description "NOT NULL"
-        int workshop_id FK "-> workshop.id"
+        char token_hash UK
+        varchar email
+        varchar login
+        varchar role
+        int workshop_id FK
+        timestamp expires_at
+        timestamp used_at "NULL until accepted"
     }
 
     MACHINE {
-        int id PK, FK "-> equipment.id"
-        varchar type "NOT NULL"
+        int id PK
+        varchar machine_ref
+        varchar description
+        varchar type
         float hourly_cost
         float x
         float y
-        varchar status "CHECK IN (OPERATIONAL, BROKEN, UNDER_MAINTENANCE, AVAILABLE, OCCUPIED)"
+        float width
+        float height
+        varchar status "OPERATIONAL | BROKEN | UNDER_MAINTENANCE | AVAILABLE | OCCUPIED"
+        int workshop_id FK
     }
 
-    WORKSTATION {
-        int id PK, FK "-> equipment.id"
+    CAPABILITY {
+        int id PK
+        varchar name UK
+    }
+
+    MACHINE_CAPABILITY {
+        int machine_id PK, FK
+        int capability_id PK, FK
     }
 
     PRODUCT {
         int id PK
-        varchar code "NOT NULL"
-        varchar description "NOT NULL"
-        int workshop_id FK "-> workshop.id"
+        varchar code
+        varchar description
+        varchar product_type "NULL | RAW | INTERMEDIATE | FINISHED"
+        varchar unit "piece | kg | g | L | m"
+        int workshop_id FK
     }
 
-    STORAGE_LOCATION {
-        int id PK
-        varchar name "NOT NULL"
-        int workshop_id FK "-> workshop.id"
-    }
-
-    PIECE {
-        int id PK
-        varchar piece_ref "NOT NULL, UNIQUE"
-        int product_id FK "-> product.id"
-        int storage_location_id FK "-> storage_location.id"
-        int routing_id FK "-> routing.id"
-        int current_operation_id FK "-> operation.id"
-        varchar status "CHECK IN (AVAILABLE, IN_TRANSFORMATION, COMPLETED)"
+    PRODUCT_COMPONENT {
+        int product_id PK, FK "parent product"
+        int component_product_id PK, FK
+        decimal quantity "legacy unassigned recipe"
     }
 
     ROUTING {
         int id PK
-        varchar routing_ref "NOT NULL"
-        int product_id FK "-> product.id"
+        varchar routing_ref
+        int product_id FK
     }
 
     OPERATION {
         int id PK
-        varchar operation_ref "NOT NULL"
-        varchar description "NOT NULL"
-        int equipment_id FK "-> equipment.id"
+        varchar operation_ref
+        varchar description
         float duration
-        int routing_id FK "-> routing.id"
+        int routing_id FK
+        int sequence_order
+        int capability_id FK "NULL allowed"
+        int required_product_id FK "NULL allowed; legacy piece flow"
+        int machine_id FK "NULL allowed; legacy direct assignment"
+        int equipment_id FK "NULL allowed; legacy"
+    }
+
+    OPERATION_INPUT {
+        int operation_id PK, FK
+        int product_id PK, FK
+        decimal quantity_per_run
+    }
+
+    OPERATION_OUTPUT {
+        int operation_id PK, FK
+        int product_id PK, FK
+        decimal quantity_per_run
     }
 
     GENERAL_GOAL {
         int id PK
-        int target_quantity "NOT NULL"
-        varchar status "CHECK IN (IN_PROGRESS, ACHIEVED, CANCELLED)"
-        int workshop_id FK "-> workshop.id"
+        int target_quantity
+        varchar status "IN_PROGRESS | ACHIEVED | CANCELLED"
+        int workshop_id FK
+        int product_id FK
+        int routing_id FK
+        int output_storage_location_id FK
     }
 
     SPECIALIZED_GOAL {
         int id PK
-        varchar step "NOT NULL"
-        varchar status "CHECK IN (IN_PROGRESS, ACHIEVED, CANCELLED)"
-        int general_goal_id FK "-> general_goal.id"
+        varchar step
+        varchar status "IN_PROGRESS | ACHIEVED | CANCELLED"
+        int general_goal_id FK
+        int operation_id FK "NULL allowed for legacy rows"
+        int target_runs "planned operation cycles"
     }
 
     TASK {
         int id PK
-        varchar task_id "NOT NULL"
+        varchar task_id
         timestamp start_date
         timestamp end_date
-        varchar status "CHECK IN (PENDING, IN_PROGRESS, COMPLETED, SUSPENDED)"
-        int operator_id FK "-> operator.id"
-        int machine_id FK "-> machine.id"
-        int operation_id FK "-> operation.id"
-        int specialized_goal_id FK "-> specialized_goal.id"
-        int piece_id FK "-> piece.id"
+        varchar status "PENDING | IN_PROGRESS | COMPLETED | SUSPENDED"
+        int operator_id FK
+        int machine_id FK
+        int operation_id FK
+        int specialized_goal_id FK
+        int piece_id FK "NULL allowed"
     }
 
-    %% ---------- Many-to-many junction tables ----------
     OPERATOR_MACHINE {
-        int operator_id PK, FK "-> operator.id"
-        int machine_id PK, FK "-> machine.id"
+        int operator_id PK, FK
+        int machine_id PK, FK
+    }
+
+    STORAGE_LOCATION {
+        int id PK
+        varchar name
+        int workshop_id FK
+    }
+
+    STORAGE_CAPACITY {
+        int storage_location_id PK, FK
+        int product_id PK, FK
+        int max_quantity
+    }
+
+    PURCHASE_ORDER {
+        int id PK
+        varchar order_ref UK
+        timestamp created_at
+        timestamp cancelled_at "NULL unless cancelled"
+    }
+
+    PURCHASE_ORDER_LINE {
+        int id PK
+        int purchase_order_id FK
+        int product_id FK
+        decimal ordered_quantity
+    }
+
+    STOCK_MOVEMENT {
+        int id PK
+        int product_id FK "NULL for purchase movements"
+        int purchase_order_line_id FK "NULL except for purchase movements"
+        int storage_location_id FK
+        varchar movement_type "OPENING | PURCHASE | CONSUMPTION | PRODUCTION | ADJUSTMENT"
+        decimal quantity "signed; positive in, negative out"
+        varchar reference
+        timestamp created_at
+    }
+
+    STOCK_MOVEMENT_DETAIL_VIEW {
+        int id "view of stock_movement"
+        int product_id FK "resolved from purchase line when needed"
+        int storage_location_id FK
+        int purchase_order_line_id FK "nullable"
+        varchar movement_type
+        decimal quantity
+        varchar reference
+        timestamp created_at
+    }
+
+    PIECE {
+        int id PK
+        varchar piece_ref UK
+        int product_id FK
+        int storage_location_id FK "NULL allowed"
+        int routing_id FK "NULL allowed"
+        int current_operation_id FK "NULL allowed"
+        varchar status "ORDERED | AVAILABLE | IN_TRANSFORMATION | COMPLETED"
+    }
+
+    %% Legacy persistence retained for old workstation/equipment data.
+    EQUIPMENT {
+        int id PK
+        varchar equipment_ref
+        varchar description
+        int workshop_id FK
+    }
+
+    WORKSTATION {
+        int id PK
+        int equipment_id FK
     }
 
     WORKSTATION_MACHINE {
-        int workstation_id PK, FK "-> workstation.id"
-        int machine_id PK, FK "-> machine.id"
+        int workstation_id PK, FK
+        int machine_id PK, FK
     }
 
     ROUTING_EQUIPMENT {
-        int routing_id PK, FK "-> routing.id"
-        int equipment_id PK, FK "-> equipment.id"
+        int routing_id PK, FK
+        int equipment_id PK, FK
     }
 
-    %% ---------- Relationships ----------
-    WORKSHOP ||--o{ APP_USER : employs
-    WORKSHOP ||--o{ EQUIPMENT : contains
-    WORKSHOP ||--o{ PRODUCT : manufactures
+    %% Core ownership and production planning
+    WORKSHOP ||--o{ APP_USER : has_accounts
+    APP_USER ||--o{ OPERATOR : has_operator_profile
+    APP_USER ||--o{ WORKSHOP_MANAGER : has_manager_record
+    WORKSHOP ||--o{ USER_INVITATION : issues
+    WORKSHOP ||--o{ MACHINE : contains
+    WORKSHOP ||--o{ PRODUCT : owns
     WORKSHOP ||--o{ STORAGE_LOCATION : contains
-    WORKSHOP ||--o{ GENERAL_GOAL : sets
+    WORKSHOP ||--o{ GENERAL_GOAL : plans
 
-    APP_USER ||--|| OPERATOR : specializes_as
-    APP_USER ||--|| WORKSHOP_MANAGER : specializes_as
-
-    EQUIPMENT ||--o{ MACHINE : is_a
-    EQUIPMENT ||--o{ WORKSTATION : is_a
+    MACHINE ||--o{ MACHINE_CAPABILITY : supports
+    CAPABILITY ||--o{ MACHINE_CAPABILITY : describes
+    OPERATOR ||--o{ OPERATOR_MACHINE : is_authorized_for
+    MACHINE ||--o{ OPERATOR_MACHINE : is_authorized_to
 
     PRODUCT ||--o{ ROUTING : has
-    PRODUCT ||--o{ PIECE : instantiates
-    STORAGE_LOCATION ||--o{ PIECE : stores
     ROUTING ||--o{ OPERATION : consists_of
-    OPERATION ||--|| EQUIPMENT : runs_on
+    CAPABILITY o|--o{ OPERATION : requires
+    PRODUCT o|--o{ OPERATION : optional_required_product
+    MACHINE o|--o{ OPERATION : legacy_direct_machine
+    EQUIPMENT o|--o{ OPERATION : legacy_equipment
 
-    OPERATOR ||--o{ TASK : performs
+    PRODUCT ||--o{ PRODUCT_COMPONENT : is_parent
+    PRODUCT ||--o{ PRODUCT_COMPONENT : is_component
+    OPERATION ||--o{ OPERATION_INPUT : consumes
+    PRODUCT ||--o{ OPERATION_INPUT : input_material
+    OPERATION ||--o{ OPERATION_OUTPUT : produces
+    PRODUCT ||--o{ OPERATION_OUTPUT : output_product
+    PRODUCT o|--o{ GENERAL_GOAL : target_product
+    ROUTING o|--o{ GENERAL_GOAL : planned_routing
+    STORAGE_LOCATION o|--o{ GENERAL_GOAL : output_location
     GENERAL_GOAL ||--o{ SPECIALIZED_GOAL : decomposes_into
+    OPERATION o|--o{ SPECIALIZED_GOAL : defines_step
     SPECIALIZED_GOAL ||--o{ TASK : generates
-    TASK ||--|| MACHINE : uses
-    TASK ||--|| OPERATION : carries_out
-    TASK ||--|| PIECE : transforms
+    OPERATION ||--o{ TASK : performed_operation
+    OPERATOR ||--o{ TASK : performs
+    MACHINE ||--o{ TASK : runs_on
+    PIECE o|--o{ TASK : legacy_piece
 
-    OPERATOR ||--o{ OPERATOR_MACHINE : ""
-    MACHINE ||--o{ OPERATOR_MACHINE : ""
+    STORAGE_LOCATION ||--o{ STOCK_MOVEMENT : records
+    PRODUCT o|--o{ STOCK_MOVEMENT : direct_product_for_nonpurchase
+    PURCHASE_ORDER_LINE o|--o{ STOCK_MOVEMENT : source_for_purchase
+    PRODUCT ||--o{ PURCHASE_ORDER_LINE : ordered_product
+    PURCHASE_ORDER ||--|{ PURCHASE_ORDER_LINE : contains
+    STORAGE_LOCATION ||--o{ STORAGE_CAPACITY : limits
+    PRODUCT ||--o{ STORAGE_CAPACITY : capacity_for
 
-    WORKSTATION ||--o{ WORKSTATION_MACHINE : ""
-    MACHINE ||--o{ WORKSTATION_MACHINE : ""
+    PRODUCT ||--o{ STOCK_MOVEMENT_DETAIL_VIEW : resolved_stock_product
+    STORAGE_LOCATION ||--o{ STOCK_MOVEMENT_DETAIL_VIEW : resolved_stock_location
 
-    ROUTING ||--o{ ROUTING_EQUIPMENT : ""
-    EQUIPMENT ||--o{ ROUTING_EQUIPMENT : ""
+    PRODUCT ||--o{ PIECE : identifies
+    STORAGE_LOCATION o|--o{ PIECE : stores
+    ROUTING o|--o{ PIECE : legacy_routing
+    OPERATION o|--o{ PIECE : legacy_current_operation
+
+    %% Legacy-only relationships; not part of current machine scheduling.
+    WORKSHOP ||--o{ EQUIPMENT : legacy_inventory
+    EQUIPMENT ||--o{ WORKSTATION : legacy_workstation
+    WORKSTATION ||--o{ WORKSTATION_MACHINE : legacy_groups
+    MACHINE ||--o{ WORKSTATION_MACHINE : legacy_member
+    ROUTING ||--o{ ROUTING_EQUIPMENT : legacy_requires
+    EQUIPMENT ||--o{ ROUTING_EQUIPMENT : legacy_routing_item
+
+    %% Derived values are intentionally not stored:
+    %% stock balance = SUM(STOCK_MOVEMENT_DETAIL_VIEW.quantity)
+    %% received quantity/order status = purchase movements grouped by order line

@@ -25,8 +25,10 @@ task; administrators configure the workshop and people.
      and stock together.
    - Quantity-based stock by storage location, stock history, purchase orders,
      receipts, and recursive raw-material replenishment suggestions.
-4. **Atelier** — equipment and machines in one inventory, machine capabilities
-   in each machine's details, with the floor plan as an alternate view.
+4. **Atelier** — one machine record contains the physical reference and
+   description as well as its production capabilities, status, and cost. Keep
+   the floor plan as an alternate view; do not require a separate equipment
+   record for every machine.
 5. **Équipe** — people, operator availability, machine authorizations, and
    invitations.
 6. **Paramètres** — workshop configuration, storage locations, and
@@ -57,8 +59,8 @@ navigation. Account creation remains invitation-only.
    receipts, and recursively calculated purchase suggestions.
 4. **Production** — combine orders, operation progress, shop-floor visibility,
    and operator task execution without losing current assignment behavior.
-5. **Workshop, team, and settings** — consolidate machine/equipment/capability
-   and operator/user management; make workshop map a view within Atelier.
+5. **Workshop, team, and settings** — consolidate machine/capability and
+   operator/user management; make workshop map a view within Atelier.
 6. **Validation and cleanup** — run focused tests and a full Maven package,
    review migration compatibility, update user-facing documentation, and remove
    obsolete table-oriented navigation.

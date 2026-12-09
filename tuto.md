@@ -1,206 +1,160 @@
 # Tutoriel : créer et fabriquer une casserole
 
-Ce guide suit l'exemple d'une casserole composée d'un fond métallique et d'une
-poignée en plastique. Les quantités de matière sont à renseigner selon votre
-recette réelle : elles ne sont pas imposées par l'application.
-
-## Le modèle à créer
-
-La casserole est le produit fini. Le fond et la poignée sont des produits
-intermédiaires fabriqués séparément. Le plastique et le métal sont des matières
-premières achetées.
+Ce guide décrit comment fabriquer une casserole à partir d'une poignée en
+plastique et d'un fond en métal. Les quantités sont à adapter à votre procédé.
 
 ```text
-Casserole (produit fini)
-├── 1 poignée (produit intermédiaire)
-│   └── quantité de plastique nécessaire
-└── 1 fond (produit intermédiaire)
-    └── quantité de métal nécessaire
+PLASTIQUE ──(moulage)──> POIGNEE ──┐
+                                   ├──(assemblage)──> CASSEROLE
+METAL ──────(formage)──> FOND ─────┘
 ```
 
-Cette structure permet de fabriquer et stocker les poignées et les fonds avant
-de les assembler. Elle permet aussi de calculer les besoins en matières
-premières à partir des commandes de production.
+Une gamme est une façon de fabriquer un produit. Chaque gamme possède ses
+propres étapes, matières consommées, compétences et rendements. Un produit peut
+donc avoir plusieurs gammes alternatives.
 
 ## 1. Préparer l'atelier et les machines
 
-Dans le menu, ouvrez **Atelier**. Les capacités, équipements et machines se
-gèrent dans les onglets de cette page.
+Dans **Atelier**, vérifiez qu'un atelier existe. Les machines et produits
+doivent être associés à un atelier.
 
-### 1.1 Vérifier l'atelier
+### Créer les compétences
 
-Dans **Vue d'ensemble**, vérifiez qu'un atelier existe. Si la liste est vide,
-ajoutez-en un : les équipements et les produits doivent être associés à un
-atelier.
+Dans l'onglet **Capacités**, ajoutez les compétences nécessaires :
 
-### 1.2 Créer les capacités
-
-Ouvrez l'onglet **Capacités**, puis cliquez sur **Ajouter**. Créez les capacités
-qui seront utilisées par les étapes de fabrication :
-
-| Capacité | Opération associée |
+| Compétence | Utilisation |
 |---|---|
-| Moulage plastique | Fondre le plastique et mouler la poignée |
+| Moulage plastique | Fondre et mouler la poignée |
 | Formage métal | Mettre en forme le fond |
 | Assemblage | Fixer la poignée au fond |
 
-Une capacité décrit le savoir-faire requis. Elle sert ensuite à associer une
-opération à une machine compatible.
+Une compétence décrit le savoir-faire requis pour une étape.
 
-### 1.3 Créer les équipements
+### Créer les machines et leur attribuer des compétences
 
-Ouvrez l'onglet **Équipements**, puis **Ajouter**. Créez un équipement pour
-chaque poste que vous voulez enregistrer, par exemple :
+Dans **Machines**, créez chaque machine avec sa référence, sa description, son
+atelier, son type, son coût horaire, sa position et son statut. Attribuez à
+chaque machine les compétences qu'elle peut réaliser :
 
-- une presse à injection ou une machine de moulage plastique ;
-- une presse ou une machine de formage du métal ;
-- un poste d'assemblage.
-
-Renseignez une référence, une description et l'atelier. L'équipement est la
-fiche de l'équipement physique à laquelle la machine sera rattachée.
-
-### 1.4 Créer les machines
-
-Ouvrez l'onglet **Machines**, puis cliquez sur **Ajouter**. Pour chaque machine,
-renseignez son type, son coût horaire, sa position, son statut et l'équipement
-correspondant. Cochez aussi les capacités qu'elle peut réaliser :
-
-- machine de moulage plastique → **Moulage plastique** ;
+- presse à injection → **Moulage plastique** ;
 - presse de formage → **Formage métal** ;
 - poste d'assemblage → **Assemblage**.
 
-L'équipement et les capacités sont nécessaires pour enregistrer une machine et
-pour que le système puisse l'affecter aux opérations appropriées.
+Il n'y a pas de fiche Équipement à créer séparément. La machine est la ressource
+physique. Quand une tâche est demandée, l'application choisit une machine
+disponible avec la compétence requise et autorisée pour l'opérateur.
 
-> Si la fusion du plastique et le moulage sont réalisés sur deux machines
-> distinctes, créez deux capacités, deux machines et deux étapes dans la gamme
-> de la poignée.
+Dans **Équipe**, associez ensuite les machines nécessaires aux opérateurs.
 
-### 1.5 Autoriser les opérateurs à utiliser les machines
+## 2. Créer les produits
 
-Dans **Équipe**, associez les machines nécessaires aux opérateurs. L'affectation
-automatique ne peut pas proposer une tâche si aucun opérateur disponible n'est
-autorisé à utiliser la machine compatible.
-
-## 2. Créer les cinq produits
-
-Ouvrez **Produits**, puis cliquez sur **Créer un produit** pour chaque ligne du
-tableau. Choisissez le même atelier pour les composants et la casserole.
+Dans **Produits**, cliquez sur **Créer un produit** pour chaque ligne :
 
 | Code suggéré | Description | Type | Unité |
 |---|---|---|---|
-| `PLASTIQUE` | Granulés ou matière plastique | Matière première | kg, ou l'unité utilisée à l'achat |
-| `METAL` | Tôle ou matière métallique | Matière première | kg ou pièce, selon l'achat |
+| `PLASTIQUE` | Granulés ou matière plastique | Matière première | kg ou unité d'achat |
+| `METAL` | Tôle ou matière métallique | Matière première | pièce ou kg |
 | `POIGNEE` | Poignée de casserole | Produit intermédiaire | pièce |
 | `FOND` | Fond de casserole | Produit intermédiaire | pièce |
 | `CASSEROLE` | Casserole assemblée | Produit fini | pièce |
 
-Les codes sont des exemples : utilisez ceux qui conviennent à votre catalogue.
-Choisissez l'unité des matières premières en fonction de la manière dont vous
-les commandez et les mesurez. L'unité ne pourra plus être modifiée après
-l'enregistrement de mouvements de stock pour le produit.
+Choisissez l'unité de chaque matière selon la façon dont vous la commandez et
+la mesurez. L'unité ne pourra plus être modifiée après l'enregistrement de
+mouvements de stock.
 
-## 3. Définir les nomenclatures
+## 3. Définir les gammes sur la fiche produit
 
-Dans **Produits**, sélectionnez un produit dans la liste. Pour les produits
-intermédiaires et finis, la fiche affiche la section **Nomenclature**.
-Cliquez sur **Ajouter un composant** et saisissez la quantité nécessaire pour
-fabriquer **une unité** du produit sélectionné.
+Sélectionnez un produit intermédiaire ou fini dans **Produits**. Dans la
+section **Fabrication par gamme**, cliquez sur **Ajouter une gamme**, donnez-lui
+une référence, puis cliquez sur **Définir les étapes**.
 
-Configurez les nomenclatures suivantes :
+Pour chaque étape, renseignez :
 
-1. **POIGNEE** → composant **PLASTIQUE** : quantité réelle de plastique pour
-   une poignée.
-2. **FOND** → composant **METAL** : quantité réelle de métal pour un fond.
-3. **CASSEROLE** → composant **POIGNEE** : `1` pièce.
-4. **CASSEROLE** → composant **FOND** : `1` pièce.
+1. l'opération et sa durée estimée ;
+2. la compétence requise ;
+3. une ou plusieurs entrées consommées par cycle et leur quantité ;
+4. un ou plusieurs résultats produits par cycle et leur quantité.
 
-Les quantités de plastique et de métal doivent correspondre à leurs unités :
-par exemple, si le plastique est géré en kg, indiquez des kg par poignée.
-L'application refuse les fractions pour les composants comptés en pièces et
-empêche les dépendances circulaires entre nomenclatures.
+Les quantités sont exprimées dans l'unité du produit. Par exemple, si le
+plastique est géré en kg, saisissez les kg consommés pour un cycle de moulage.
+Les machines compatibles avec la compétence sont affichées.
 
-## 4. Créer les gammes et leurs opérations
+Créez les gammes suivantes :
 
-Toujours depuis la fiche d'un produit, dans la section **Fabrication** :
+| Produit | Étape | Entrées par cycle | Compétence | Résultat par cycle |
+|---|---|---|---|---|
+| `POIGNEE` | Fondre et mouler la poignée | quantité réelle de `PLASTIQUE` | Moulage plastique | `1 POIGNEE` |
+| `FOND` | Mettre en forme la tôle | quantité réelle de `METAL` | Formage métal | `1 FOND` |
+| `CASSEROLE` | Assembler le fond et la poignée | `1 FOND` + `1 POIGNEE` | Assemblage | `1 CASSEROLE` |
 
-1. Cliquez sur **Ajouter une gamme**.
-2. Donnez-lui une référence, par exemple `G-POIGNEE`.
-3. Cliquez sur **Configurer les étapes**.
-4. Ajoutez les opérations dans leur ordre d'exécution.
+### Plusieurs méthodes pour un même produit
 
-Créez une gamme pour chacun des produits fabriqués :
+Ajoutez plusieurs gammes à un produit si vous pouvez le fabriquer de façons
+différentes. Chaque gamme conserve ses propres matières et quantités. Par
+exemple, une gamme peut utiliser une plaque entière, une autre des chutes déjà
+en stock. Choisissez la gamme voulue lors de la création de l'ordre de
+production.
 
-| Produit | Référence suggérée | Opération | Capacité |
-|---|---|---|---|
-| Poignée | `G-POIGNEE` | Faire fondre le plastique puis mouler la poignée | Moulage plastique |
-| Fond | `G-FOND` | Mettre en forme le métal pour obtenir le fond | Formage métal |
-| Casserole | `G-CASSEROLE` | Assembler la poignée et le fond | Assemblage |
+### Une étape peut produire plusieurs pièces
 
-Pour chaque opération, indiquez une description, une durée estimée et la
-capacité correspondante. Dans le parcours de production par quantités,
-l'application consomme automatiquement la nomenclature au démarrage de la
-première opération. Le champ facultatif **Pièce nécessaire** concerne le
-parcours historique avec des pièces suivies individuellement ; laissez-le vide
-pour ces nouveaux produits.
+Pour couper une plaque de métal en deux demi-plaques, créez un produit
+`DEMI-PLAQUE`, puis définissez une étape ainsi :
 
-## 5. Créer les emplacements et approvisionner les matières
+| Entrée par cycle | Opération | Résultat par cycle |
+|---|---|---|
+| `1 PLAQUE` | Découper — compétence Découpe métal | `2 DEMI-PLAQUE` |
 
-Ouvrez **Stocks & approvisionnement**, onglet **Stock**. Cliquez sur **Ajouter
-un emplacement** et créez au moins un emplacement pour l'atelier qui produira
-les articles.
+Un ordre de 5 demi-plaques nécessitera 3 cycles et produira 6 pièces. La pièce
+supplémentaire restera en stock. Le calcul du nombre de cycles tient compte des
+rendements des étapes et des intermédiaires produits par les étapes précédentes.
 
-Ensuite, ouvrez l'onglet **Approvisionnement** :
+## 4. Créer un emplacement et approvisionner les matières
 
-1. Cliquez sur **Nouvelle commande**.
-2. Choisissez **PLASTIQUE** ou **METAL**, puis indiquez la quantité à commander.
-3. Enregistrez la commande.
-4. Quand la matière arrive, cliquez sur **Réceptionner** pour la commande.
-5. Indiquez la quantité reçue et l'emplacement de stockage.
+Dans **Stocks & approvisionnement**, onglet **Stock**, créez un emplacement
+pour l'atelier.
 
-Répétez pour les deux matières premières. Les quantités en stock doivent être
-suffisantes pour démarrer les ordres de fabrication des poignées et des fonds.
-Les suggestions d'approvisionnement sont calculées depuis les ordres actifs ;
-elles ne remplacent pas la création et la réception d'une commande.
+Dans l'onglet **Approvisionnement** :
 
-## 6. Fabriquer d'abord les poignées et les fonds
+1. cliquez sur **Nouvelle commande** ;
+2. choisissez `PLASTIQUE` ou `METAL` et la quantité à commander ;
+3. enregistrez la commande ;
+4. à la réception, cliquez sur **Réceptionner** et indiquez la quantité ainsi
+   que l'emplacement.
 
-Ouvrez **Production**, puis cliquez sur **Ajouter**.
+Répétez pour les matières premières nécessaires. Une étape ne pourra pas
+démarrer si ses entrées ne sont pas en stock.
 
-1. Créez un ordre pour **POIGNEE**, avec la quantité souhaitée, sa gamme
-   `G-POIGNEE` et un emplacement de sortie.
-2. Créez un autre ordre pour **FOND**, avec la quantité souhaitée, sa gamme
-   `G-FOND` et un emplacement de sortie.
-3. Les opérateurs ouvrent **Mon travail** et cliquent sur **Demander une tâche**.
-   Une tâche n'est attribuable que si le stock de composants est suffisant et
-   qu'une machine ainsi qu'un opérateur autorisé sont disponibles.
-4. À la fin de chaque tâche, l'opérateur clique sur **Terminer**.
+## 5. Fabriquer les poignées et les fonds
 
-Quand leur dernière opération est terminée, les poignées et les fonds fabriqués
-apparaissent dans le stock comme produits intermédiaires.
+Dans **Production**, créez un ordre pour `POIGNEE`, choisissez sa gamme, la
+quantité voulue et l'emplacement de sortie. Créez ensuite un ordre similaire
+pour `FOND`.
 
-## 7. Assembler les casseroles
+Les opérateurs vont dans **Mon travail** et cliquent sur **Demander une tâche**.
+Au démarrage, les entrées de l'étape sont consommées dans une transaction. À la
+fin, les résultats sont ajoutés au stock dans la même transaction que la
+validation de la tâche.
 
-Après avoir vérifié que le stock contient assez de poignées et de fonds :
+## 6. Assembler les casseroles
 
-1. Dans **Production**, créez un ordre pour **CASSEROLE**.
-2. Choisissez la gamme `G-CASSEROLE`, la quantité à fabriquer et l'emplacement
-   de sortie.
-3. Les opérateurs demandent puis terminent les tâches d'assemblage dans
-   **Mon travail**.
-4. Consultez la progression dans **Production** et les mouvements dans
+Quand le stock contient assez de poignées et de fonds :
+
+1. dans **Production**, créez un ordre pour `CASSEROLE` ;
+2. choisissez la gamme d'assemblage, la quantité et l'emplacement de sortie ;
+3. les opérateurs demandent puis terminent les tâches d'assemblage ;
+4. suivez la progression dans **Production** et les mouvements dans
    **Stocks & approvisionnement**.
 
-Pour un ordre de `N` casseroles, la nomenclature demande `N` poignées et `N`
-fonds. Vérifiez donc ces deux stocks avant de lancer l'assemblage.
+Pour `N` casseroles, l'étape d'assemblage consomme `N` poignées et `N` fonds.
 
 ## Si aucune tâche n'est proposée
 
-Vérifiez les points suivants :
+Vérifiez que :
 
-- les matières premières nécessaires sont en stock et ont été réceptionnées ;
-- chaque produit fabriqué possède une gamme avec au moins une opération ;
-- chaque opération utilise une capacité attribuée à une machine ;
-- un opérateur disponible est autorisé à utiliser cette machine dans **Équipe** ;
-- la quantité de poignées et de fonds couvre l'ordre d'assemblage ;
+- la matière nécessaire est en stock et a été réceptionnée ;
+- la dernière étape de la gamme produit bien le produit de l'ordre ;
+- chaque étape possède au moins une entrée, un résultat et une compétence ;
+- une machine disponible possède cette compétence ;
+- l'opérateur est autorisé à utiliser cette machine ;
+- les étapes précédentes de la gamme ont terminé les cycles requis ;
 - l'ordre de production est actif et dispose d'un emplacement de sortie.

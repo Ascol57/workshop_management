@@ -39,8 +39,11 @@ public class MainLayout extends AppLayout implements BeforeEnterObserver {
     public void beforeEnter(BeforeEnterEvent event) {
         SessionService session = SessionService.getInstance();
         String path = event.getLocation().getPath();
-        if (session.isLoggedIn() && !session.canManageWorkshop()
-                && !path.equals("tache") && !path.equals("profil")) {
+        if (!session.isLoggedIn()) {
+            event.forwardTo("login");
+            return;
+        }
+        if (!session.canManageWorkshop() && !path.equals("tache") && !path.equals("profil")) {
             event.forwardTo("tache");
             return;
         }

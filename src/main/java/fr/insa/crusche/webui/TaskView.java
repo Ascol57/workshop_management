@@ -177,9 +177,9 @@ public class TaskView extends VerticalLayout implements BeforeEnterObserver {
                             SELECT COUNT(*) FROM task completed_tasks
                             WHERE completed_tasks.specialized_goal_id = sg.id
                               AND completed_tasks.status = 'COMPLETED'
-                        ) >= g.target_quantity
+                        ) >= sg.target_runs
                         """, assignment.get("specialized_goal_id"));
-                    recordProducedStock(connection, assignment, id);
+                    recordOperationOutputs(connection, assignment, id);
                     updateWithinTransaction(connection, """
                         UPDATE general_goal g
                         SET g.status = 'ACHIEVED'
@@ -206,7 +206,7 @@ public class TaskView extends VerticalLayout implements BeforeEnterObserver {
     private Map<String, Object> lockTask(Connection connection, int taskId) throws SQLException {
         try (PreparedStatement query = connection.prepareStatement("""
                 SELECT t.status, t.operator_id, t.machine_id, t.piece_id, t.operation_id,
-                       t.specialized_goal_id, sg.general_goal_id, g.product_id,
+                       t.specialized_goal_id, sg.general_goal_id,
                        g.output_storage_location_id, op.routing_id, op.sequence_order
                        , g.workshop_id, pce.storage_location_id AS piece_storage_location_id,
                        pce.current_operation_id AS piece_current_operation_id,
@@ -225,7 +225,7 @@ public class TaskView extends VerticalLayout implements BeforeEnterObserver {
                 }
                 Map<String, Object> assignment = new java.util.HashMap<>();
                 for (String column : List.of("status", "operator_id", "machine_id", "piece_id",
-                        "operation_id", "specialized_goal_id", "general_goal_id", "product_id",
+                        "operation_id", "specialized_goal_id", "general_goal_id",
                         "output_storage_location_id", "routing_id", "sequence_order", "workshop_id",
                         "piece_storage_location_id", "piece_current_operation_id", "piece_product_id")) {
                     assignment.put(column, result.getObject(column));
@@ -235,15 +235,27 @@ public class TaskView extends VerticalLayout implements BeforeEnterObserver {
         }
     }
 
-    private void recordProducedStock(Connection connection, Map<String, Object> assignment,
-                                     int taskId) throws SQLException {
-        int routingId = ((Number) assignment.get("routing_id")).intValue();
-        List<Map<String, Object>> lastOperations = DatabaseManager.query("""
-            SELECT MAX(sequence_order) AS last_order FROM operation WHERE routing_id = ?
-            """, routingId);
-        Object lastOrder = lastOperations.get(0).get("last_order");
-        if (lastOrder == null || ((Number) lastOrder).intValue()
-                != ((Number) assignment.get("sequence_order")).intValue()) {
+    private void recordOperationOutputs(Connection connection, Map<String, Object> assignment,
+                                        int taskId) throws SQLException {
+        int operationId = ((Number) assignment.get("operation_id")).intValue();
+        List<Map<String, Object>> outputs = new java.util.ArrayList<>();
+        try (PreparedStatement query = connection.prepareStatement("""
+                SELECT product_id, quantity_per_run
+                FROM operation_output
+                WHERE operation_id = ?
+                ORDER BY product_id
+                FOR UPDATE
+                """)) {
+            query.setInt(1, operationId);
+            try (ResultSet result = query.executeQuery()) {
+                while (result.next()) {
+                    outputs.add(Map.of(
+                        "product_id", result.getInt("product_id"),
+                        "quantity", result.getDouble("quantity_per_run")));
+                }
+            }
+        }
+        if (outputs.isEmpty()) {
             return;
         }
         int locationId;
@@ -277,10 +289,13 @@ public class TaskView extends VerticalLayout implements BeforeEnterObserver {
                 }
             }
         }
-        InventoryService.changeStock(connection,
-            ((Number) assignment.get("product_id")).intValue(),
-            locationId,
-            1, "PRODUCTION", reference);
+        for (Map<String, Object> output : outputs) {
+            InventoryService.changeStock(connection,
+                ((Number) output.get("product_id")).intValue(),
+                locationId,
+                ((Number) output.get("quantity")).doubleValue(),
+                "PRODUCTION", reference);
+        }
     }
 
     private void addWorkerStatusAction(HorizontalLayout toolbar) {
@@ -351,12 +366,7 @@ public class TaskView extends VerticalLayout implements BeforeEnterObserver {
                            p.storage_location_id AS piece_storage_location_id,
                            p.current_operation_id AS piece_current_operation_id,
                            g.routing_id, g.product_id, g.id AS general_goal_id,
-                           g.output_storage_location_id,
-                           (op.sequence_order = (
-                               SELECT MIN(first_operation.sequence_order)
-                               FROM operation first_operation
-                               WHERE first_operation.routing_id = g.routing_id
-                           )) AS is_first_operation
+                           g.output_storage_location_id
                     FROM specialized_goal sg
                     JOIN general_goal g ON g.id = sg.general_goal_id
                     JOIN operation op ON op.id = sg.operation_id
@@ -382,10 +392,11 @@ public class TaskView extends VerticalLayout implements BeforeEnterObserver {
                       AND o.status = 'AVAILABLE'
                       AND g.status = 'IN_PROGRESS'
                       AND sg.status = 'IN_PROGRESS'
+                      AND m.workshop_id = g.workshop_id
                       AND (
                           SELECT COUNT(*) FROM task sg_tasks
                           WHERE sg_tasks.specialized_goal_id = sg.id
-                      ) < g.target_quantity
+                      ) < sg.target_runs
                       AND (g.output_storage_location_id IS NOT NULL OR p.id IS NOT NULL)
                       AND NOT EXISTS (
                           SELECT 1
@@ -398,7 +409,7 @@ public class TaskView extends VerticalLayout implements BeforeEnterObserver {
                                 SELECT COUNT(*) FROM task previous_tasks
                                 WHERE previous_tasks.specialized_goal_id = previous_goal.id
                                   AND previous_tasks.status = 'COMPLETED'
-                            ) < g.target_quantity
+                            ) < previous_goal.target_runs
                       )
                       AND (p.id IS NULL OR NOT EXISTS (
                           SELECT 1 FROM task piece_task
@@ -427,20 +438,18 @@ public class TaskView extends VerticalLayout implements BeforeEnterObserver {
                         assignment = new java.util.HashMap<>();
                         for (String column : List.of("specialized_goal_id", "operation_id",
                                 "machine_id", "operator_id", "piece_id", "routing_id",
-                                "product_id", "general_goal_id", "output_storage_location_id",
+                                "general_goal_id", "output_storage_location_id",
                                 "piece_product_id", "piece_storage_location_id",
                                 "piece_current_operation_id")) {
                             assignment.put(column, result.getObject(column));
                         }
-                        assignment.put("is_first_operation", result.getBoolean("is_first_operation"));
                     }
                 }
 
-                if (Boolean.TRUE.equals(assignment.get("is_first_operation"))
-                        && assignment.get("output_storage_location_id") != null) {
-                    InventoryService.consumeBillOfMaterials(connection,
-                        ((Number) assignment.get("product_id")).intValue(), 1,
-                        "Production order " + assignment.get("general_goal_id"));
+                if (assignment.get("output_storage_location_id") != null) {
+                    InventoryService.consumeOperationInputs(connection,
+                        ((Number) assignment.get("operation_id")).intValue(), 1,
+                        "Task " + taskId);
                 } else if (assignment.get("piece_id") != null
                         && assignment.get("piece_current_operation_id") == null
                         && assignment.get("piece_storage_location_id") != null) {

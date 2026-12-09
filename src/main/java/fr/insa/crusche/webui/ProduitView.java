@@ -11,7 +11,6 @@ import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
@@ -21,10 +20,6 @@ import fr.ascol.database.DatabaseManager;
 
 import java.util.List;
 import java.util.Map;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Set;
 
 @Route(value = "produits", layout = MainLayout.class)
 @RouteAlias(value = "produit", layout = MainLayout.class)
@@ -34,8 +29,8 @@ public class ProduitView extends VerticalLayout implements BeforeEnterObserver {
     private static final List<String> UNITS = List.of("piece", "kg", "g", "L", "m");
 
     private final Grid<Map<String, Object>> productsGrid = new Grid<>();
-    private final Grid<Map<String, Object>> componentsGrid = new Grid<>();
     private final Grid<Map<String, Object>> routingsGrid = new Grid<>();
+    private final VerticalLayout routingEditorContainer = new VerticalLayout();
     private final ComboBox<String> typeFilter = new ComboBox<>();
     private final TextField search = new TextField();
     private final H3 selectedProductTitle = new H3(I18n.t("Sélectionnez un produit"));
@@ -83,24 +78,18 @@ public class ProduitView extends VerticalLayout implements BeforeEnterObserver {
         productsGrid.asSingleSelect().addValueChangeListener(event -> selectProduct(event.getValue()));
 
         selectedProductTitle.getStyle().set("margin", "0");
-        componentsGrid.addColumn(row -> row.get("component_code"))
-            .setHeader(I18n.t("Composant")).setAutoWidth(true);
-        componentsGrid.addColumn(row -> row.get("description"))
-            .setHeader(I18n.t("Description")).setFlexGrow(1);
-        componentsGrid.addColumn(row -> row.get("quantity"))
-            .setHeader(I18n.t("Quantité par unité")).setAutoWidth(true);
-        componentsGrid.addColumn(row -> row.get("unit")).setHeader(I18n.t("Unité")).setAutoWidth(true);
-        componentsGrid.addComponentColumn(row -> new Button(I18n.t("Retirer"),
-            event -> removeComponent(row))).setHeader(I18n.t("Actions")).setAutoWidth(true);
-
         routingsGrid.addColumn(row -> row.get("routing_ref"))
             .setHeader(I18n.t("Gamme")).setAutoWidth(true);
-        routingsGrid.addComponentColumn(row -> new Button(I18n.t("Configurer les étapes"),
+        routingsGrid.addColumn(row -> row.get("operation_count"))
+            .setHeader(I18n.t("Étapes")).setAutoWidth(true);
+        routingsGrid.addComponentColumn(row -> new Button(I18n.t("Définir les étapes"),
             event -> openRoutingEditor(row))).setHeader(I18n.t("Fabrication")).setAutoWidth(true);
 
         productDetails.setPadding(false);
         productDetails.add(selectedProductTitle);
         productDetails.setVisible(false);
+        routingEditorContainer.setPadding(false);
+        routingEditorContainer.setVisible(false);
 
         add(title, toolbar, productsGrid, productDetails);
         setFlexGrow(1, productsGrid);
@@ -155,17 +144,17 @@ public class ProduitView extends VerticalLayout implements BeforeEnterObserver {
         selectedProductTitle.setText(row.get("code") + " — " + row.get("description")
             + " · " + productTypeLabel(selectedProductType));
         productDetails.removeAll();
+        routingEditorContainer.removeAll();
+        routingEditorContainer.setVisible(false);
         productDetails.add(selectedProductTitle);
         if ("INTERMEDIATE".equals(selectedProductType) || "FINISHED".equals(selectedProductType)) {
-            Button addComponent = new Button(I18n.t("Ajouter un composant"),
-                event -> openComponentDialog());
-            addComponent.setEnabled(SessionService.getInstance().canManageWorkshop());
             Button addRouting = new Button(I18n.t("Ajouter une gamme"),
                 event -> openRoutingDialog());
             addRouting.setEnabled(SessionService.getInstance().canManageWorkshop());
-            productDetails.add(new H3(I18n.t("Nomenclature")), addComponent, componentsGrid,
-                new H3(I18n.t("Fabrication")), addRouting, routingsGrid);
-            loadComponents();
+            productDetails.add(new H3(I18n.t("Fabrication par gamme")),
+                new Paragraph(I18n.t(
+                    "Chaque gamme définit ses étapes, les matières consommées et les produits obtenus.")),
+                addRouting, routingsGrid, routingEditorContainer);
             loadRoutings();
         } else if (selectedProductType == null) {
             productDetails.add(new Paragraph(I18n.t(
@@ -177,29 +166,18 @@ public class ProduitView extends VerticalLayout implements BeforeEnterObserver {
         productDetails.setVisible(true);
     }
 
-    private void loadComponents() {
-        if (selectedProductId == null) {
-            componentsGrid.setItems(List.of());
-            return;
-        }
-        componentsGrid.setItems(DatabaseManager.query("""
-            SELECT pc.component_product_id, cp.code AS component_code, cp.description,
-                   pc.quantity, cp.unit
-            FROM product_component pc
-            JOIN product cp ON cp.id = pc.component_product_id
-            WHERE pc.product_id = ?
-            ORDER BY cp.code
-            """, selectedProductId));
-    }
-
     private void loadRoutings() {
         if (selectedProductId == null) {
             routingsGrid.setItems(List.of());
             return;
         }
-        routingsGrid.setItems(DatabaseManager.query(
-            "SELECT id, routing_ref FROM routing WHERE product_id = ? ORDER BY routing_ref",
-            selectedProductId));
+        routingsGrid.setItems(DatabaseManager.query("""
+            SELECT r.id, r.routing_ref,
+                   (SELECT COUNT(*) FROM operation op WHERE op.routing_id = r.id) AS operation_count
+            FROM routing r
+            WHERE r.product_id = ?
+            ORDER BY r.routing_ref
+            """, selectedProductId));
     }
 
     private void openProductDialog(Map<String, Object> row) {
@@ -253,14 +231,17 @@ public class ProduitView extends VerticalLayout implements BeforeEnterObserver {
                 if ("RAW".equals(type.getValue()) && row != null) {
                     List<Map<String, Object>> manufacturingData = DatabaseManager.query("""
                         SELECT
-                            (SELECT COUNT(*) FROM product_component WHERE product_id = ?) AS components,
-                            (SELECT COUNT(*) FROM routing WHERE product_id = ?) AS routings
+                            (SELECT COUNT(*) FROM routing WHERE product_id = ?) AS routings,
+                            (SELECT COUNT(*) FROM operation_output oo
+                             JOIN operation op ON op.id = oo.operation_id
+                             JOIN routing r ON r.id = op.routing_id
+                             WHERE oo.product_id = ?) AS outputs
                         """, row.get("id"), row.get("id"));
                     Map<String, Object> counts = manufacturingData.get(0);
-                    if (((Number) counts.get("components")).intValue() > 0
+                    if (((Number) counts.get("outputs")).intValue() > 0
                             || ((Number) counts.get("routings")).intValue() > 0) {
                         throw new IllegalArgumentException(I18n.t(
-                            "Retirez la nomenclature et les gammes avant de classer ce produit comme matière première."));
+                            "Retirez les gammes qui fabriquent ce produit avant de le classer comme matière première."));
                     }
                 }
                 if (row == null) {
@@ -288,86 +269,6 @@ public class ProduitView extends VerticalLayout implements BeforeEnterObserver {
         dialog.open();
     }
 
-    private void openComponentDialog() {
-        Dialog dialog = new Dialog();
-        dialog.setHeaderTitle(I18n.t("Ajouter un composant"));
-        ComboBox<Map<String, Object>> component = new ComboBox<>(I18n.t("Composant"));
-        component.setItems(DatabaseManager.query("""
-            SELECT id, code, description, product_type, unit
-            FROM product
-            WHERE product_type IN ('RAW', 'INTERMEDIATE') AND id <> ?
-            ORDER BY code
-            """, selectedProductId));
-        component.setItemLabelGenerator(item -> item.get("code") + " — "
-            + item.get("description") + " (" + item.get("unit") + ")");
-        NumberField quantity = new NumberField(I18n.t("Quantité par unité fabriquée"));
-        quantity.setMin(0.001);
-        quantity.setStep(0.1);
-        Button save = new Button(I18n.t("Ajouter"), event -> {
-            try {
-                if (component.getValue() == null || quantity.getValue() == null
-                        || quantity.getValue() <= 0) {
-                    throw new IllegalArgumentException();
-                }
-                if ("piece".equals(component.getValue().get("unit"))
-                        && quantity.getValue() != Math.rint(quantity.getValue())) {
-                    throw new IllegalArgumentException(I18n.t(
-                        "Les quantités en pièces doivent être des nombres entiers."));
-                }
-                int componentId = ((Number) component.getValue().get("id")).intValue();
-                if (wouldCreateCycle(selectedProductId, componentId)) {
-                    throw new IllegalArgumentException(I18n.t(
-                        "Un produit ne peut pas dépendre de lui-même, directement ou indirectement."));
-                }
-                DatabaseManager.update("""
-                    INSERT INTO product_component (product_id, component_product_id, quantity)
-                    VALUES (?, ?, ?)
-                    ON DUPLICATE KEY UPDATE quantity = VALUES(quantity)
-                    """, selectedProductId, componentId, quantity.getValue());
-                dialog.close();
-                loadComponents();
-            } catch (RuntimeException exception) {
-                Notification.show(I18n.t("Données invalides"));
-            }
-        });
-        save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        dialog.add(new VerticalLayout(component, quantity,
-            new HorizontalLayout(new Button(I18n.t("Annuler"), event -> dialog.close()), save)));
-        dialog.open();
-    }
-
-    private void removeComponent(Map<String, Object> row) {
-        DatabaseManager.update("""
-            DELETE FROM product_component
-            WHERE product_id = ? AND component_product_id = ?
-            """, selectedProductId, row.get("component_product_id"));
-        loadComponents();
-    }
-
-    private boolean wouldCreateCycle(int productId, int componentId) {
-        Map<Integer, List<Integer>> graph = new HashMap<>();
-        for (Map<String, Object> row : DatabaseManager.query("""
-            SELECT product_id, component_product_id FROM product_component
-            """)) {
-            int parent = ((Number) row.get("product_id")).intValue();
-            int child = ((Number) row.get("component_product_id")).intValue();
-            graph.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(child);
-        }
-        return hasPath(componentId, productId, graph, new HashSet<>());
-    }
-
-    private boolean hasPath(int current, int target, Map<Integer, List<Integer>> graph,
-                            Set<Integer> visited) {
-        if (current == target) {
-            return true;
-        }
-        if (!visited.add(current)) {
-            return false;
-        }
-        return graph.getOrDefault(current, List.of()).stream()
-            .anyMatch(child -> hasPath(child, target, graph, visited));
-    }
-
     private void openRoutingDialog() {
         Dialog dialog = new Dialog();
         dialog.setHeaderTitle(I18n.t("Ajouter une gamme"));
@@ -379,11 +280,12 @@ public class ProduitView extends VerticalLayout implements BeforeEnterObserver {
                 return;
             }
             try {
-                DatabaseManager.update(
+                int routingId = DatabaseManager.updateAndGetGeneratedId(
                     "INSERT INTO routing (routing_ref, product_id) VALUES (?, ?)",
                     reference.getValue().trim(), selectedProductId);
                 dialog.close();
                 loadRoutings();
+                openRoutingEditor(routingId);
             } catch (RuntimeException exception) {
                 Notification.show(I18n.t("Données invalides"));
             }
@@ -395,14 +297,15 @@ public class ProduitView extends VerticalLayout implements BeforeEnterObserver {
     }
 
     private void openRoutingEditor(Map<String, Object> row) {
-        OperationView operations = new OperationView();
-        operations.selectRouting(((Number) row.get("id")).intValue());
-        Dialog dialog = new Dialog();
-        dialog.setHeaderTitle(I18n.t("Étapes de fabrication") + " — " + row.get("routing_ref"));
-        dialog.setWidth("90vw");
-        dialog.setHeight("85vh");
-        dialog.add(operations);
-        dialog.open();
+        openRoutingEditor(((Number) row.get("id")).intValue());
+    }
+
+    private void openRoutingEditor(int routingId) {
+        OperationView operations = new OperationView(selectedProductId);
+        operations.selectRouting(routingId);
+        routingEditorContainer.removeAll();
+        routingEditorContainer.add(operations);
+        routingEditorContainer.setVisible(true);
     }
 
     private String productTypeLabel(Object type) {

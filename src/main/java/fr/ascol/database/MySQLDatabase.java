@@ -82,9 +82,9 @@ public class MySQLDatabase {
             throw new SQLException("driver mysql not found", ex);
         }
         Connection con = DriverManager.getConnection(this.url, this.username, this.password);
-        // le plus haut degré d'isolation entre transactions : on privilégie la
-        // sûreté sur les performances
-        con.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+        // READ_COMMITTED évite les verrous de lecture étendus de SERIALIZABLE
+        // et permet aux utilisateurs de travailler en parallèle.
+        con.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
         return con;
     }
 
@@ -111,7 +111,7 @@ public class MySQLDatabase {
         config.addDataSourceProperty("useServerPrepStmts", "true");
         config.addDataSourceProperty("prepStmtCacheSize", "250");
         config.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
-        config.setTransactionIsolation("TRANSACTION_SERIALIZABLE");
+        config.setTransactionIsolation("TRANSACTION_READ_COMMITTED");
         return new HikariDataSource(config);
     }
 

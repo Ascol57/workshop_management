@@ -1,0 +1,9 @@
+.git
+.env
+**/.env
+.agents
+.aws
+.codex
+target
+**/node_modules
+src/main/frontend/generated

@@ -1,1 +1,8 @@
-/* Add your styles here */
+vaadin-app-layout > [slot="navbar"] > vaadin-menu-bar::part(container) {
+    align-items: stretch;
+}
+
+vaadin-app-layout > [slot="navbar"] > vaadin-menu-bar > vaadin-menu-bar-button {
+    block-size: auto;
+    align-items: center;
+}

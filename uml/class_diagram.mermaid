@@ -1,140 +1,246 @@
 ---
-title: Class Diagram - Workshop Management System
+title: Workshop Management - Domain Classes
 ---
 classDiagram
     direction LR
-    %% ---------- Inheritance / Generalization ----------
-    Equipment <|-- Machine
-    Equipment <|-- Workstation
-    User <|-- Operator
-    User <|-- WorkshopManager
-
-    %% ---------- Associations ----------
-    Workshop "1" -- "*" User : employs
-    Workshop "1" -- "*" Equipment : contains
-    Workshop "1" -- "*" Product : manufactures
-    Workshop "1" -- "*" GeneralGoal : sets
-    Workstation "1" -- "1..*" Machine : groups
-    Product "1" -- "*" Routing : has
-    Routing "1" -- "1..*" Operation : consists of
-    Operation "*" -- "1" Equipment : runs on
-    Operator "*" -- "*" Machine : is skilled for
-    Operator "1" -- "*" Task : performs
-    GeneralGoal "1" -- "*" SpecializedGoal : decomposes into
-    SpecializedGoal "1" -- "*" Task : generates
-    Task "*" -- "1" Machine : uses
-    Task "*" -- "1" Operation : carries out
-    HTTPServer "1" -- "1" Memory : queries / updates
-    Memory "1" -- "*" User : stores
-    Memory "1" -- "*" Machine : stores
-    Memory "1" -- "*" Task : stores
-
-    %% ---------- User Classes & Connection ----------
-    class User {
-        #String userId
-        #String name
-        #String firstName
-        #String login
-        #String passwordHash
-        #Role role
-        +authenticate(String login, String password) boolean
-        +getRole() Role
-    }
-    class WorkshopManager {
-        +createGeneralGoal(Product p, int quantity) GeneralGoal
-        +assignTask(Task t, Operator op)
-        +viewStatistics()
-    }
-    class Operator {
-        +float hourlyCost
-        +OperatorStatus status
-        +List~String~ machineRefs
-        +startTask(Task t)
-        +completeTask(Task t)
-        +pause()
-    }
-    class HTTPServer {
-        +int port
-        +handleAuthentication(String login, String password)
-        +handleTaskCompletion(String taskId)
-        +handleStatusChange(OperatorStatus status)
-    }
-
-    %% ---------- Business & Equipment ----------
 
     class Workshop {
+        +int id
         +String name
-        +save(String file)
-        +load(String file)
     }
-    class Memory {
-        +static List~Operator~ listOperators
-        +static List~Machine~ listMachines
-        +static List~GeneralGoal~ listGoals
-        +static List~Task~ listTasks
+
+    class AppUser {
+        +int id
+        +String name
+        +String firstName
+        +String login
+        +String passwordHash
+        +Role role
+        +int workshopId
     }
-    class Equipment {
-        <<abstract>>
-        #String equipmentRef
-        #String description
+
+    class Operator {
+        +int id
+        +float hourlyCost
+        +OperatorStatus status
+        +int userId
     }
+
+    class WorkshopManager {
+        +int id
+        +int userId
+    }
+
+    class UserInvitation {
+        +int id
+        +String tokenHash
+        +String email
+        +String login
+        +Role role
+        +int workshopId
+        +Timestamp expiresAt
+        +Timestamp usedAt
+    }
+
     class Machine {
+        +int id
+        +String machineRef
+        +String description
         +String type
         +float hourlyCost
         +float x
         +float y
+        +float width
+        +float height
         +MachineStatus status
-        +getReliability() float
-    }
-    class Workstation {
-        +List~Machine~ listMachines
-        +addMachine(Machine m)
-        +removeMachine(Machine m)
-    }
-    class Product {
-        +String code
-        +String description
-        +displayProduct()
-    }
-    class Routing {
-        +String routingRef
-        +List~Operation~ listOperations
-        +List~Equipment~ listEquipment
-        +routingCost() float
-        +routingDuration() float
-        +createRouting()
-    }
-    class Operation {
-        +String operationRef
-        +String description
-        +String equipmentRef
-        +float duration
+        +int workshopId
     }
 
-    %% ---------- Goals & Tasks ----------
+    class Capability {
+        +int id
+        +String name
+    }
+
+    class MachineCapability {
+        +int machineId
+        +int capabilityId
+    }
+
+    class Product {
+        +int id
+        +String code
+        +String description
+        +ProductType productType
+        +String unit
+        +int workshopId
+    }
+
+    class ProductComponent {
+        <<legacy>>
+        +int productId
+        +int componentProductId
+        +Decimal quantity
+    }
+
+    class Routing {
+        +int id
+        +String routingRef
+        +int productId
+    }
+
+    class Operation {
+        +int id
+        +String operationRef
+        +String description
+        +float duration
+        +int routingId
+        +int sequenceOrder
+        +int capabilityId
+        +int requiredProductId
+        +int machineId
+        +int equipmentId
+    }
+
+    class OperationInput {
+        +int operationId
+        +int productId
+        +Decimal quantityPerRun
+    }
+
+    class OperationOutput {
+        +int operationId
+        +int productId
+        +Decimal quantityPerRun
+    }
+
     class GeneralGoal {
+        +int id
         +int targetQuantity
         +GoalStatus status
+        +int workshopId
+        +int productId
+        +int routingId
+        +int outputStorageLocationId
     }
+
     class SpecializedGoal {
+        +int id
         +String step
         +GoalStatus status
+        +int generalGoalId
+        +int operationId
+        +int targetRuns
     }
+
     class Task {
+        +int id
         +String taskId
         +Timestamp startDate
         +Timestamp endDate
         +TaskStatus status
-        +close()
+        +int operatorId
+        +int machineId
+        +int operationId
+        +int specializedGoalId
+        +int pieceId
     }
 
-    %% ---------- Enumerations ----------
+    class OperatorMachine {
+        +int operatorId
+        +int machineId
+    }
+
+    class StorageLocation {
+        +int id
+        +String name
+        +int workshopId
+    }
+
+    class StorageCapacity {
+        +int storageLocationId
+        +int productId
+        +int maxQuantity
+    }
+
+    class PurchaseOrder {
+        +int id
+        +String orderRef
+        +Timestamp createdAt
+        +Timestamp cancelledAt
+    }
+
+    class PurchaseOrderLine {
+        +int id
+        +int purchaseOrderId
+        +int productId
+        +Decimal orderedQuantity
+    }
+
+    class StockMovement {
+        +int id
+        +int productId
+        +int purchaseOrderLineId
+        +int storageLocationId
+        +MovementType movementType
+        +Decimal quantity
+        +String reference
+        +Timestamp createdAt
+    }
+
+    class StockMovementDetail {
+        <<view>>
+        +int id
+        +int productId
+        +int storageLocationId
+        +MovementType movementType
+        +Decimal quantity
+        +String reference
+        +Timestamp createdAt
+    }
+
+    class Piece {
+        +int id
+        +String pieceRef
+        +int productId
+        +int storageLocationId
+        +int routingId
+        +int currentOperationId
+        +PieceStatus status
+    }
+
+    class Equipment {
+        <<legacy>>
+        +int id
+        +String equipmentRef
+        +String description
+        +int workshopId
+    }
+
+    class Workstation {
+        <<legacy>>
+        +int id
+        +int equipmentId
+    }
+
+    class WorkstationMachine {
+        <<legacy>>
+        +int workstationId
+        +int machineId
+    }
+
+    class RoutingEquipment {
+        <<legacy>>
+        +int routingId
+        +int equipmentId
+    }
+
     class Role {
         <<enumeration>>
-        WORKSHOP_MANAGER
-        OPERATOR
-        ADMINISTRATOR
+        MANAGER
+        OUVRIER
+        ADMINISTRATEUR
     }
+
     class OperatorStatus {
         <<enumeration>>
         AVAILABLE
@@ -142,6 +248,7 @@ classDiagram
         PAUSED
         OFFLINE
     }
+
     class MachineStatus {
         <<enumeration>>
         OPERATIONAL
@@ -150,6 +257,38 @@ classDiagram
         AVAILABLE
         OCCUPIED
     }
+
+    class ProductType {
+        <<enumeration>>
+        RAW
+        INTERMEDIATE
+        FINISHED
+    }
+
+    class MovementType {
+        <<enumeration>>
+        OPENING
+        PURCHASE
+        CONSUMPTION
+        PRODUCTION
+        ADJUSTMENT
+    }
+
+    class PieceStatus {
+        <<enumeration>>
+        ORDERED
+        AVAILABLE
+        IN_TRANSFORMATION
+        COMPLETED
+    }
+
+    class GoalStatus {
+        <<enumeration>>
+        IN_PROGRESS
+        ACHIEVED
+        CANCELLED
+    }
+
     class TaskStatus {
         <<enumeration>>
         PENDING
@@ -157,9 +296,73 @@ classDiagram
         COMPLETED
         SUSPENDED
     }
-    class GoalStatus {
-        <<enumeration>>
-        IN_PROGRESS
-        ACHIEVED
-        CANCELLED
-    }
+
+    Workshop "1" --> "0..*" AppUser : accounts
+    Workshop "1" --> "0..*" Machine : owns
+    Workshop "1" --> "0..*" Product : owns
+    Workshop "1" --> "0..*" StorageLocation : contains
+    Workshop "1" --> "0..*" GeneralGoal : plans
+    Workshop "1" --> "0..*" UserInvitation : invites
+
+    AppUser "1" --> "0..*" Operator : operator profiles
+    AppUser "1" --> "0..*" WorkshopManager : manager records
+    AppUser --> Role
+    Operator "1" --> "0..*" Task : performs
+    Operator "1" --> "0..*" OperatorMachine : authorized machine links
+    Machine "1" --> "0..*" OperatorMachine : authorized operator links
+    Machine "1" --> "0..*" MachineCapability : capability links
+    Capability "1" --> "0..*" MachineCapability : machine links
+    Machine "1" --> "0..*" Task : used by
+
+    Product "1" --> "0..*" Routing : has
+    Routing "1" --> "0..*" Operation : orders
+    Operation --> Capability : optional required capability
+    Operation --> Product : optional required product
+    Operation --> Machine : optional legacy direct machine
+    Operation --> Equipment : optional legacy equipment
+    Product "1" --> "0..*" ProductComponent : parent product
+    Product "1" --> "0..*" ProductComponent : component product
+    Operation "1" --> "0..*" OperationInput : consumes
+    Product "1" --> "0..*" OperationInput : input material
+    Operation "1" --> "0..*" OperationOutput : produces
+    Product "1" --> "0..*" OperationOutput : output product
+
+    Product --> ProductType
+    GeneralGoal --> GoalStatus
+    GeneralGoal "0..*" --> "0..1" Product : target product
+    GeneralGoal "0..*" --> "0..1" Routing : planned routing
+    GeneralGoal "1" --> "0..*" SpecializedGoal : decomposes into
+    GeneralGoal "0..*" --> "0..1" StorageLocation : output location
+    SpecializedGoal --> Operation : optional operation
+    SpecializedGoal "1" --> "0..*" Task : generates
+    Task --> TaskStatus
+    Task "0..*" --> "1" Operation : performs
+    Task "0..*" --> "0..1" Piece : legacy piece
+
+    StorageLocation "1" --> "0..*" StorageCapacity : capacity records
+    Product "1" --> "0..*" StorageCapacity : capacity records
+    PurchaseOrder "1" --> "1..*" PurchaseOrderLine : contains
+    Product "1" --> "0..*" PurchaseOrderLine : ordered as
+    PurchaseOrderLine "0..1" --> "0..*" StockMovement : purchase receipts
+    Product "0..1" --> "0..*" StockMovement : non-purchase movements
+    StorageLocation "1" --> "0..*" StockMovement : records
+    StockMovement --> MovementType
+    StockMovement ..> StockMovementDetail : contributes to
+    Product "1" --> "0..*" StockMovementDetail : derived stock entries
+    StorageLocation "1" --> "0..*" StockMovementDetail : derived stock entries
+    Product "1" --> "0..*" Piece : identifies
+    StorageLocation "0..1" --> "0..*" Piece : stores
+    Routing "0..1" --> "0..*" Piece : legacy routing
+    Operation "0..1" --> "0..*" Piece : legacy current operation
+    Piece --> PieceStatus
+
+    %% Retained for legacy data only. Machine is a standalone resource,
+    %% not a subclass of Equipment.
+    Workshop "1" --> "0..*" Equipment : legacy equipment
+    Equipment "1" --> "0..*" Workstation : legacy workstation
+    Workstation "1" --> "0..*" WorkstationMachine : legacy links
+    Machine "1" --> "0..*" WorkstationMachine : legacy links
+    Routing "1" --> "0..*" RoutingEquipment : legacy links
+    Equipment "1" --> "0..*" RoutingEquipment : legacy links
+
+    note for Product "productType is nullable for unclassified legacy products"
